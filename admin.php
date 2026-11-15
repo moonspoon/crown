@@ -86,7 +86,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $range = $hasPlayers ? clean_game_players((string) $_POST['min_players'], (string) $_POST['max_players']) : null;
             $iconChanged = isset($_POST['game_icon']) && $icon !== (game_icons()[$from] ?? '');
             $playersChanged = $hasPlayers && $range != (game_players()[$from] ?? ['min' => null, 'max' => null]);
+            $hasLinks = isset($_POST['has_links']);
+            $links = $hasLinks ? clean_game_links((array) ($_POST['link_name'] ?? []), (array) ($_POST['link_url'] ?? [])) : null;
+            $linksChanged = $hasLinks && $links !== (game_links()[$from] ?? []);
             $to = rename_game($from, (string) $_POST['rename_to']);
+            if ($hasLinks) {
+                set_game_links($to, $links);
+            }
             if (isset($_POST['game_icon'])) {
                 set_game_icon($to, $icon);
             }
@@ -95,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $message = match (true) {
                 $to !== $from => "$from renamed to $to.",
-                $iconChanged || $playersChanged => "$to saved.",
+                $iconChanged || $playersChanged || $linksChanged => "$to saved.",
                 default => 'No change.',
             };
         } catch (InvalidArgumentException $ex) {
@@ -320,6 +326,21 @@ page_head('Crown Admin');
                                 <input type="number" name="max_players" min="1" max="20" value="<?= e((string) ($range['max'] ?? '')) ?>"
                                        placeholder="max" aria-label="Maximum players for <?= e($game) ?>">
                             </span>
+                            <?php $links = game_links()[$game] ?? [] ?>
+                            <details class="game-links-edit">
+                                <summary>Links<?= $links ? ' (' . count($links) . ')' : '' ?></summary>
+                                <input type="hidden" name="has_links" value="1">
+                                <?php foreach ([...$links, ['name' => '', 'url' => '']] as $link): ?>
+                                    <span class="game-link-row">
+                                        <input name="link_name[]" value="<?= e($link['name']) ?>" maxlength="60" placeholder="Name"
+                                               aria-label="Link name for <?= e($game) ?>">
+                                        <input name="link_url[]" inputmode="url" value="<?= e($link['url']) ?>" maxlength="500" placeholder="https://…"
+                                               aria-label="Link web address for <?= e($game) ?>">
+                                        <button type="button" class="link link-remove" aria-label="Remove link">×</button>
+                                    </span>
+                                <?php endforeach ?>
+                                <button type="button" class="link link-add">+ Add link</button>
+                            </details>
                         </form>
                         <span class="game-played"><?= $played ?>×</span>
                         <form method="post" class="game-delete"
@@ -331,9 +352,26 @@ page_head('Crown Admin');
                     </div>
                 <?php endforeach ?>
             </div>
-            <p class="since game-note">The first box is the game's icon: an emoji, or leave it empty for none. Players is the minimum and maximum who can play; leave either empty if not known. Renaming a game also renames it in the history. × is how many recorded matches it has.</p>
+            <p class="since game-note">The first box is the game's icon: an emoji, or leave it empty for none. Players is the minimum and maximum who can play; leave either empty if not known. Renaming a game also renames it in the history. Links (rules, reviews, videos…) show on the game's page; × removes one, then Save. × is how many recorded matches it has.</p>
             <a href="admin.php" class="show-all">← Back to admin</a>
             <script>
+                document.querySelectorAll('.game-links-edit').forEach(box => {
+                    const add = box.querySelector('.link-add');
+                    add.addEventListener('click', () => {
+                        const row = box.querySelector('.game-link-row').cloneNode(true);
+                        row.querySelectorAll('input').forEach(input => input.value = '');
+                        add.before(row);
+                        row.querySelector('input').focus();
+                    });
+                    box.addEventListener('click', ev => {
+                        const remove = ev.target.closest('.link-remove');
+                        if (!remove) return;
+                        const row = remove.closest('.game-link-row');
+                        // Keep one row to type into; clearing it removes the link just the same.
+                        if (box.querySelectorAll('.game-link-row').length > 1) row.remove();
+                        else row.querySelectorAll('input').forEach(input => input.value = '');
+                    });
+                });
                 document.querySelectorAll('.game-delete').forEach(form => {
                     form.addEventListener('submit', ev => {
                         if (!confirm(form.dataset.confirm)) ev.preventDefault();

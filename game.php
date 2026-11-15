@@ -86,6 +86,13 @@ page_head(game_label($name));
     <?php if ($players = players_text($range)): ?>
         <p class="since"><?= e($players) ?></p>
     <?php endif ?>
+    <?php if ($links = game_links()[$name] ?? []): ?>
+        <ul class="game-links" aria-label="Links for <?= e($name) ?>">
+            <?php foreach ($links as $link): ?>
+                <li><a href="<?= e($link['url']) ?>" target="_blank" rel="noopener noreferrer">🔗 <?= e($link['name']) ?></a></li>
+            <?php endforeach ?>
+        </ul>
+    <?php endif ?>
     <?php if ($hasPrePandemic) pre_pandemic_toggle(['name' => $name]) ?>
 
     <?php if (!$matches): ?>

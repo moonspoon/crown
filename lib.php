@@ -5,6 +5,7 @@ const LOG_FILE = __DIR__ . '/data/history.log';
 const GAMES_FILE = __DIR__ . '/data/games.json';
 const GAME_ICONS_FILE = __DIR__ . '/data/game_icons.json';
 const GAME_PLAYERS_FILE = __DIR__ . '/data/game_players.json';
+const GAME_LINKS_FILE = __DIR__ . '/data/game_links.json';
 const ICONS_FILE = __DIR__ . '/data/icons.json';
 const COLOURS_FILE = __DIR__ . '/data/colours.json';
 // Avatars without a chosen colour use the panel colour (--panel in style.css).
@@ -414,7 +415,74 @@ function rename_game(string $old, string $new): string
         unset($ranges[$old]);
         save_game_players($ranges);
     }
+    $links = game_links();
+    if (isset($links[$old]) && $new !== $old) {
+        $links[$new] = $links[$old];
+        unset($links[$old]);
+        save_game_links($links);
+    }
     return $new;
+}
+
+/** @return array<string, list<array{name: string, url: string}>> links for each game (rules, reviews…), by game name */
+function game_links(): array
+{
+    return is_file(GAME_LINKS_FILE) ? (json_decode((string) file_get_contents(GAME_LINKS_FILE), true) ?: []) : [];
+}
+
+function save_game_links(array $links): void
+{
+    if (!is_dir(dirname(GAME_LINKS_FILE))) {
+        mkdir(dirname(GAME_LINKS_FILE), 0775, true);
+    }
+    file_put_contents(GAME_LINKS_FILE, json_encode($links, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+}
+
+/**
+ * Checks a game's links as typed, in matching name and web address lists. Rows with both boxes empty are
+ * skipped; a link with no name is named after its website.
+ * @return list<array{name: string, url: string}>
+ */
+function clean_game_links(array $names, array $urls): array
+{
+    $links = [];
+    foreach ($urls as $i => $url) {
+        $url = trim((string) $url);
+        $name = trim((string) ($names[$i] ?? ''));
+        if ($url === '' && $name === '') {
+            continue;
+        }
+        if ($url === '') {
+            throw new InvalidArgumentException("Enter the web address for the link $name.");
+        }
+        if (!preg_match('~^https?://~i', $url)) {
+            $url = 'https://' . $url;
+        }
+        $host = parse_url($url, PHP_URL_HOST);
+        if (strlen($url) > 500 || !filter_var($url, FILTER_VALIDATE_URL) || !$host) {
+            throw new InvalidArgumentException("$url isn't a valid web address.");
+        }
+        if ($name === '') {
+            $name = preg_replace('/^www\./i', '', $host);
+        }
+        if (strlen($name) > 60) {
+            throw new InvalidArgumentException('Link names should be 60 characters or fewer.');
+        }
+        $links[] = ['name' => $name, 'url' => $url];
+    }
+    return $links;
+}
+
+/** Sets a game's links; an empty list removes them. */
+function set_game_links(string $game, array $links): void
+{
+    $all = game_links();
+    if ($links) {
+        $all[$game] = $links;
+    } else {
+        unset($all[$game]);
+    }
+    save_game_links($all);
 }
 
 /** @return array<string, array{min: ?int, max: ?int}> how many can play each game, by game name */
