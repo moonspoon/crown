@@ -427,7 +427,9 @@ function rename_game(string $old, string $new): string
 /** @return array<string, list<array{name: string, url: string}>> links for each game (rules, reviews…), by game name */
 function game_links(): array
 {
-    return is_file(GAME_LINKS_FILE) ? (json_decode((string) file_get_contents(GAME_LINKS_FILE), true) ?: []) : [];
+    return is_file(GAME_LINKS_FILE)
+        ? (json_decode((string) file_get_contents(GAME_LINKS_FILE), true) ?: [])
+        : config()['game_links'] ?? [];
 }
 
 function save_game_links(array $links): void

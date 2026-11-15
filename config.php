@@ -57,4 +57,29 @@ return [
         'Pandemic: Contagion',
         '7 Wonders',
     ],
+
+    // Starting links shown on each game's page, by game name. Once any game's links are changed
+    // on the admin page, all links live in data/game_links.json and this list is ignored.
+    'game_links' => [
+        '7 Wonders' => [['name' => 'Website', 'url' => 'https://www.rprod.com/en/games/7-wonders']],
+        'Carcassonne' => [['name' => 'Website', 'url' => 'https://www.zmangames.com/game/carcassonne/']],
+        'Catan' => [['name' => 'Website', 'url' => 'https://www.catan.com/catan']],
+        'Catan Hawaii' => [['name' => 'Website', 'url' => 'https://www.catan.com/hawaii']],
+        'Catan Seafarers' => [['name' => 'Website', 'url' => 'https://www.catan.com/seafarers']],
+        'Catan Starfarers' => [['name' => 'Website', 'url' => 'https://www.catan.com/starfarers']],
+        'Deep Regrets' => [['name' => 'Website', 'url' => 'https://tettixgames.com/pages/deep-regrets']],
+        'Dominion' => [['name' => 'Website', 'url' => 'https://www.riograndegames.com/games/dominion/']],
+        'Forest Shuffle' => [['name' => 'Website', 'url' => 'https://www.lookout-spiele.de/en/games/forrestshuffle.html']],
+        'Heat' => [['name' => 'Website', 'url' => 'https://www.daysofwonder.com/game/heat/']],
+        'Hot Streak' => [['name' => 'Website', 'url' => 'https://www.cmyk.games/products/hot-streak']],
+        'Ingenious' => [['name' => 'Website', 'url' => 'https://www.kosmos.de/en/products/einfach-genial']],
+        'Pandemic: Contagion' => [['name' => 'Website', 'url' => 'https://zmangames.com/en/products/pandemic-contagion']],
+        'Power Grid' => [['name' => 'Website', 'url' => 'https://www.riograndegames.com/games/power-grid']],
+        'Ra' => [['name' => 'Website', 'url' => 'https://25thcenturygames.com/products/ra-regular-edition']],
+        'Samurai' => [['name' => 'Website', 'url' => 'https://www.knizia.de/our-euro-classics-series/']],
+        'The Quest for El Dorado' => [['name' => 'Website', 'url' => 'https://www.ravensburger.co.uk/en-GB/products/games/strategy-games/the-quest-for-el-dorado-game-27456']],
+        'Ticket to Ride' => [['name' => 'Website', 'url' => 'https://www.daysofwonder.com/game/ticket-to-ride/']],
+        'Tzolkin' => [['name' => 'Website', 'url' => 'https://www.czechgames.com/games/tzolkin-the-mayan-calendar']],
+        'Wingspan' => [['name' => 'Website', 'url' => 'https://stonemaiergames.com/games/wingspan/']],
+    ],
 ];
