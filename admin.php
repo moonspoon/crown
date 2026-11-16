@@ -89,9 +89,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $hasLinks = isset($_POST['has_links']);
             $links = $hasLinks ? clean_game_links((array) ($_POST['link_name'] ?? []), (array) ($_POST['link_url'] ?? [])) : null;
             $linksChanged = $hasLinks && $links !== (game_links()[$from] ?? []);
+            $hasExpansions = isset($_POST['has_expansions']);
+            $expansions = $hasExpansions ? clean_game_expansions((array) ($_POST['expansion'] ?? [])) : null;
+            $expansionsChanged = $hasExpansions && $expansions !== (game_expansions()[$from] ?? []);
             $to = rename_game($from, (string) $_POST['rename_to']);
             if ($hasLinks) {
                 set_game_links($to, $links);
+            }
+            if ($hasExpansions) {
+                set_game_expansions($to, $expansions);
             }
             if (isset($_POST['game_icon'])) {
                 set_game_icon($to, $icon);
@@ -101,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $message = match (true) {
                 $to !== $from => "$from renamed to $to.",
-                $iconChanged || $playersChanged || $linksChanged => "$to saved.",
+                $iconChanged || $playersChanged || $linksChanged || $expansionsChanged => "$to saved.",
                 default => 'No change.',
             };
         } catch (InvalidArgumentException $ex) {
@@ -327,19 +333,32 @@ page_head('Crown Admin');
                                        placeholder="max" aria-label="Maximum players for <?= e($game) ?>">
                             </span>
                             <?php $links = game_links()[$game] ?? [] ?>
-                            <details class="game-links-edit">
+                            <details class="game-sub-edit">
                                 <summary>Links<?= $links ? ' (' . count($links) . ')' : '' ?></summary>
                                 <input type="hidden" name="has_links" value="1">
                                 <?php foreach ([...$links, ['name' => '', 'url' => '']] as $link): ?>
-                                    <span class="game-link-row">
+                                    <span class="game-sub-row game-link-row">
                                         <input name="link_name[]" value="<?= e($link['name']) ?>" maxlength="60" placeholder="Name"
                                                aria-label="Link name for <?= e($game) ?>">
                                         <input name="link_url[]" inputmode="url" value="<?= e($link['url']) ?>" maxlength="500" placeholder="https://…"
                                                aria-label="Link web address for <?= e($game) ?>">
-                                        <button type="button" class="link link-remove" aria-label="Remove link">×</button>
+                                        <button type="button" class="link row-remove" aria-label="Remove link">×</button>
                                     </span>
                                 <?php endforeach ?>
-                                <button type="button" class="link link-add">+ Add link</button>
+                                <button type="button" class="link row-add">+ Add link</button>
+                            </details>
+                            <?php $expansions = game_expansions()[$game] ?? [] ?>
+                            <details class="game-sub-edit">
+                                <summary>Expansions<?= $expansions ? ' (' . count($expansions) . ')' : '' ?></summary>
+                                <input type="hidden" name="has_expansions" value="1">
+                                <?php foreach ([...$expansions, ''] as $expansion): ?>
+                                    <span class="game-sub-row game-expansion-row">
+                                        <input name="expansion[]" value="<?= e($expansion) ?>" maxlength="80" placeholder="Expansion name"
+                                               aria-label="Expansion for <?= e($game) ?>">
+                                        <button type="button" class="link row-remove" aria-label="Remove expansion">×</button>
+                                    </span>
+                                <?php endforeach ?>
+                                <button type="button" class="link row-add">+ Add expansion</button>
                             </details>
                         </form>
                         <span class="game-played"><?= $played ?>×</span>
@@ -352,23 +371,23 @@ page_head('Crown Admin');
                     </div>
                 <?php endforeach ?>
             </div>
-            <p class="since game-note">The first box is the game's icon: an emoji, or leave it empty for none. Players is the minimum and maximum who can play; leave either empty if not known. Renaming a game also renames it in the history. Links (rules, reviews, videos…) show on the game's page; × removes one, then Save. × is how many recorded matches it has.</p>
+            <p class="since game-note">The first box is the game's icon: an emoji, or leave it empty for none. Players is the minimum and maximum who can play; leave either empty if not known. Renaming a game also renames it in the history. Links (rules, reviews, videos…) and expansions show on the game's page; × removes one, then Save. × is how many recorded matches it has.</p>
             <a href="admin.php" class="show-all">← Back to admin</a>
             <script>
-                document.querySelectorAll('.game-links-edit').forEach(box => {
-                    const add = box.querySelector('.link-add');
+                document.querySelectorAll('.game-sub-edit').forEach(box => {
+                    const add = box.querySelector('.row-add');
                     add.addEventListener('click', () => {
-                        const row = box.querySelector('.game-link-row').cloneNode(true);
+                        const row = box.querySelector('.game-sub-row').cloneNode(true);
                         row.querySelectorAll('input').forEach(input => input.value = '');
                         add.before(row);
                         row.querySelector('input').focus();
                     });
                     box.addEventListener('click', ev => {
-                        const remove = ev.target.closest('.link-remove');
+                        const remove = ev.target.closest('.row-remove');
                         if (!remove) return;
-                        const row = remove.closest('.game-link-row');
-                        // Keep one row to type into; clearing it removes the link just the same.
-                        if (box.querySelectorAll('.game-link-row').length > 1) row.remove();
+                        const row = remove.closest('.game-sub-row');
+                        // Keep one row to type into; clearing it removes the item just the same.
+                        if (box.querySelectorAll('.game-sub-row').length > 1) row.remove();
                         else row.querySelectorAll('input').forEach(input => input.value = '');
                     });
                 });

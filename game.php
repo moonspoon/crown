@@ -95,8 +95,25 @@ page_head(game_label($name));
     <?php endif ?>
     <?php if ($hasPrePandemic) pre_pandemic_toggle(['name' => $name]) ?>
 
+    <?php
+    // Above the History list when there are matches, so a long history doesn't bury it.
+    $showExpansions = function () use ($name) {
+        if (!$expansions = game_expansions()[$name] ?? []) {
+            return;
+        }
+        ?>
+        <h2 class="label stats-title">Expansions</h2>
+        <ul class="expansions" aria-label="Expansions for <?= e($name) ?>">
+            <?php foreach ($expansions as $expansion): ?>
+                <li><?= e($expansion) ?></li>
+            <?php endforeach ?>
+        </ul>
+        <?php
+    };
+    ?>
     <?php if (!$matches): ?>
         <p class="won"><?= $anyMatches ? 'Not played since the pandemic.' : 'Not played yet.' ?></p>
+        <?php $showExpansions() ?>
     <?php else: ?>
         <p class="won">
             Played <strong><?= e($plural($total, 'time', 'times')) ?></strong>
@@ -183,6 +200,8 @@ page_head(game_label($name));
                 </div>
             <?php endforeach ?>
         </div>
+
+        <?php $showExpansions() ?>
 
         <h2 class="label stats-title">History</h2>
         <?php history_list(array_reverse($matches)) ?>

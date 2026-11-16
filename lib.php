@@ -6,6 +6,7 @@ const GAMES_FILE = __DIR__ . '/data/games.json';
 const GAME_ICONS_FILE = __DIR__ . '/data/game_icons.json';
 const GAME_PLAYERS_FILE = __DIR__ . '/data/game_players.json';
 const GAME_LINKS_FILE = __DIR__ . '/data/game_links.json';
+const GAME_EXPANSIONS_FILE = __DIR__ . '/data/game_expansions.json';
 const ICONS_FILE = __DIR__ . '/data/icons.json';
 const COLOURS_FILE = __DIR__ . '/data/colours.json';
 // Avatars without a chosen colour use the panel colour (--panel in style.css).
@@ -421,7 +422,61 @@ function rename_game(string $old, string $new): string
         unset($links[$old]);
         save_game_links($links);
     }
+    $expansions = game_expansions();
+    if (isset($expansions[$old]) && $new !== $old) {
+        $expansions[$new] = $expansions[$old];
+        unset($expansions[$old]);
+        save_game_expansions($expansions);
+    }
     return $new;
+}
+
+/** @return array<string, list<string>> expansions for each game, by game name */
+function game_expansions(): array
+{
+    return is_file(GAME_EXPANSIONS_FILE)
+        ? (json_decode((string) file_get_contents(GAME_EXPANSIONS_FILE), true) ?: [])
+        : config()['game_expansions'] ?? [];
+}
+
+function save_game_expansions(array $expansions): void
+{
+    if (!is_dir(dirname(GAME_EXPANSIONS_FILE))) {
+        mkdir(dirname(GAME_EXPANSIONS_FILE), 0775, true);
+    }
+    file_put_contents(GAME_EXPANSIONS_FILE, json_encode($expansions, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+
+/**
+ * Checks a game's expansion names as typed: empty boxes and repeats are dropped.
+ * @return list<string>
+ */
+function clean_game_expansions(array $names): array
+{
+    $expansions = [];
+    foreach ($names as $name) {
+        $name = trim((string) $name);
+        if ($name === '' || in_array($name, $expansions, true)) {
+            continue;
+        }
+        if (strlen($name) > 80) {
+            throw new InvalidArgumentException('Expansion names should be 80 characters or fewer.');
+        }
+        $expansions[] = $name;
+    }
+    return $expansions;
+}
+
+/** Sets a game's expansions; an empty list removes them. */
+function set_game_expansions(string $game, array $expansions): void
+{
+    $all = game_expansions();
+    if ($expansions) {
+        $all[$game] = $expansions;
+    } else {
+        unset($all[$game]);
+    }
+    save_game_expansions($all);
 }
 
 /** @return array<string, list<array{name: string, url: string}>> links for each game (rules, reviews…), by game name */

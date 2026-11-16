@@ -242,14 +242,18 @@ button.primary:disabled { opacity: .4; cursor: not-allowed; }
 .game-delete button { font-size: .85rem; }
 .game-delete button:hover { color: var(--err); }
 .game-note { margin-top: 16px; }
-.game-links-edit { flex-basis: 100%; color: var(--muted); font-size: .85rem; text-align: left; }
-.game-links-edit summary { cursor: pointer; width: fit-content; }
-.game-links-edit[open] summary { margin-bottom: 6px; }
-.game-link-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 6px; margin-bottom: 6px; }
-.game-rename .game-link-row input { padding: 4px 8px; font-size: .9rem; }
+.game-sub-edit { flex-basis: 100%; color: var(--muted); font-size: .85rem; text-align: left; }
+.game-sub-edit summary { cursor: pointer; width: fit-content; }
+.game-sub-edit[open] summary { margin-bottom: 6px; }
+.game-sub-row { display: grid; gap: 6px; margin-bottom: 6px; }
+.game-link-row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; }
+.game-expansion-row { grid-template-columns: minmax(0, 1fr) auto; }
+.game-rename .game-sub-row input { padding: 4px 8px; font-size: .9rem; }
 .game-rename button.link { background: none; padding: 4px 6px; color: var(--muted); font-size: .85rem; }
-.game-rename button.link-remove:hover { color: var(--err); }
-.game-rename button.link-add:hover { color: var(--text); }
+.game-rename button.row-remove:hover { color: var(--err); }
+.game-rename button.row-add:hover { color: var(--text); }
+.expansions { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }
+.expansions li { padding: 8px 12px; border-radius: 8px; background: var(--panel); font-size: .95rem; }
 .game-links { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .game-links a {
     display: inline-block;

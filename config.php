@@ -82,4 +82,42 @@ return [
         'Tzolkin' => [['name' => 'Website', 'url' => 'https://www.czechgames.com/games/tzolkin-the-mayan-calendar']],
         'Wingspan' => [['name' => 'Website', 'url' => 'https://stonemaiergames.com/games/wingspan/']],
     ],
+
+    // Starting expansions shown on each game's page, by game name. Once any game's expansions are
+    // changed on the admin page, they all live in data/game_expansions.json and this list is ignored.
+    'game_expansions' => [
+        'Power Grid' => [
+            'France and Italy',
+            'Benelux and Central Europe',
+            'China and Korea',
+            'Brazil and Spain & Portugal',
+            'Russia and Japan',
+            'Québec and Baden-Württemberg',
+            'Northern Europe and UK & Ireland',
+            'Australia and Indian Subcontinent',
+            'Middle East and South Africa',
+            'Europe and North America',
+            'Bremen and Manhattan',
+        ],
+        'Carcassonne' => [
+            'Inns & Cathedrals (Expansion 1 – Major)',
+            'Traders & Builders (Expansion 2 – Major)',
+            'The Abbot (Mini-expansion)',
+            'The River (Mini-expansion)',
+            'The Flying Machines (Mini-expansion)',
+            'The Ferries (Mini-expansion)',
+            'The Messengers / The Dispatches (Mini-expansion)',
+            'The Gold Mines (Mini-expansion)',
+            'Mage & Witch (Mini-expansion)',
+            'The Robbers (Mini-expansion)',
+            'The Crop Circles (Mini-expansion)',
+        ],
+        'Dominion' => [
+            'Standard 2nd Edition',
+            'Intrigue 2nd Edition',
+            'Prosperity 2nd Edition',
+            'Seaside',
+            'Alchemy',
+        ],
+    ],
 ];
