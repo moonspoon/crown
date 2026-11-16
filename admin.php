@@ -164,14 +164,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (string) $_POST['holder'];
         if (!isset(people()[$id])) {
             $error = 'Unknown person.';
-        } elseif (current_holder()['id'] === $id) {
-            $message = people()[$id]['name'] . ' already has the crown.';
         } elseif (!isset($_POST['confirm'])) {
             $pending = $id;
         } else {
             try {
+                $kept = current_holder()['id'] === $id;
                 set_holder($id, (string) ($_POST['game'] ?? ''), array_map('strval', (array) ($_POST['players'] ?? [])), (string) ($_POST['location'] ?? ''));
-                $message = 'Crown passed to ' . people()[$id]['name'] . '.';
+                $message = $kept
+                    ? people()[$id]['name'] . ' kept the crown.'
+                    : 'Crown passed to ' . people()[$id]['name'] . '.';
             } catch (InvalidArgumentException $ex) {
                 $error = $ex->getMessage();
                 $pending = $id;
@@ -509,7 +510,8 @@ page_head('Crown Admin');
             <form method="post" class="confirm">
                 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
                 <input type="hidden" name="holder" value="<?= e($pending) ?>">
-                <p class="label">Crown goes to</p>
+                <?php $keeping = $pending === $holder['id'] ?>
+                <p class="label"><?= $keeping ? 'Crown stays with' : 'Crown goes to' ?></p>
                 <span class="avatar"<?= avatar_style(people()[$pending]) ?>><?= e(people()[$pending]['icon']) ?></span>
                 <h2><?= e(people()[$pending]['name']) ?></h2>
 
@@ -542,7 +544,7 @@ page_head('Crown Admin');
                     </div>
                 </fieldset>
 
-                <button type="submit" name="confirm" value="1" class="primary">Pass the crown</button>
+                <button type="submit" name="confirm" value="1" class="primary"><?= $keeping ? 'Keep the crown' : 'Pass the crown' ?></button>
                 <a href="admin.php" class="cancel">Cancel</a>
             </form>
             <script>

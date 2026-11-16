@@ -725,17 +725,16 @@ function set_holder(string $id, string $game, array $players, string $location):
     if (!isset(people()[$id])) {
         throw new InvalidArgumentException('Unknown person.');
     }
-    // Re-selecting the current holder keeps their original "since".
     $previous = current_holder()['id'];
-    if ($previous === $id) {
-        return;
-    }
     $players = validate_match($id, $game, $players, $location);
     if (!is_dir(dirname(DATA_FILE))) {
         mkdir(dirname(DATA_FILE), 0775, true);
     }
     $now = date(DATE_ATOM);
-    file_put_contents(DATA_FILE, json_encode(['id' => $id, 'since' => $now]), LOCK_EX);
+    // The current holder winning again is recorded as a kept match, and keeps their original "since".
+    if ($previous !== $id) {
+        file_put_contents(DATA_FILE, json_encode(['id' => $id, 'since' => $now]), LOCK_EX);
+    }
 
     // One JSON object per line, oldest first.
     $entry = json_encode([
@@ -985,8 +984,13 @@ function save_log_entries(array $entries, bool $latestChanged): void
     $lines = array_map('json_encode', $entries);
     file_put_contents(LOG_FILE, $lines ? implode("\n", $lines) . "\n" : '', LOCK_EX);
     if ($latestChanged) {
-        $last = end($entries) ?: null;
-        file_put_contents(DATA_FILE, json_encode(['id' => $last['to'] ?? null, 'since' => $last['at'] ?? null]), LOCK_EX);
+        // The holder has had the crown since the match they took it at, not the latest one they kept it at.
+        $i = count($entries) - 1;
+        while ($i > 0 && $entries[$i]['from'] === $entries[$i]['to']) {
+            $i--;
+        }
+        $last = $entries[count($entries) - 1] ?? null;
+        file_put_contents(DATA_FILE, json_encode(['id' => $last['to'] ?? null, 'since' => $entries[$i]['at'] ?? null]), LOCK_EX);
     }
 }
 
