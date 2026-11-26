@@ -33,8 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'The next match has changed, please pick again.';
         } else {
             try {
-                set_future_game($next['at'], (string) $_POST['next_game']);
-                $message = $_POST['next_game'] === '' ? 'Next game cleared.' : 'Next match: ' . $_POST['next_game'] . '.';
+                $expansions = set_future_game($next['at'], (string) $_POST['next_game'], array_map('strval', (array) ($_POST['expansions'] ?? [])));
+                $message = $_POST['next_game'] === ''
+                    ? 'Next game cleared.'
+                    : 'Next match: ' . $_POST['next_game'] . ($expansions ? ' + ' . implode(', ', $expansions) : '') . '.';
             } catch (InvalidArgumentException $ex) {
                 $error = $ex->getMessage();
             }
@@ -86,6 +88,7 @@ page_head('My Avatar');
                     </label>
                 <?php endforeach ?>
             </div>
+            <?php expansion_picker($next['game'], $next['expansions'] ?? [], [], 'next_game') ?>
             <button type="submit" class="primary">Save game</button>
         </form>
     <?php endif ?>

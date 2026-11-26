@@ -125,6 +125,10 @@ h1 { margin: 12px 0 4px; font-size: 2rem; }
 }
 .chips input:checked + span { border-color: var(--gold); background: rgba(245, 197, 66, .18); }
 .chips input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+.optional { text-transform: none; letter-spacing: 0; opacity: .8; }
+.with-expansions { color: var(--muted); }
+.next-game .expansion-field { border: 0; padding: 0; margin: 16px 0 0; }
+.next-game .expansion-field legend { padding: 0; margin: 0 auto 8px; }
 
 button.primary {
     width: 100%;

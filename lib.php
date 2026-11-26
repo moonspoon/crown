@@ -641,6 +641,91 @@ function game_link(string $game): string
     return '<a class="game-link" href="game.php?' . e(http_build_query($query)) . '">' . e(game_label($game)) . '</a>';
 }
 
+/**
+ * Checks the expansions picked for a match of $game: each must be one of the game's expansions, or in
+ * $alsoAllowed (an older match's own, kept even if since removed from the game). Picking none is fine.
+ * @param string[] $alsoAllowed
+ * @return list<string> in the game's own order
+ */
+function clean_match_expansions(string $game, array $expansions, array $alsoAllowed = []): array
+{
+    $expansions = array_values(array_unique(array_map('strval', $expansions)));
+    if (!$expansions) {
+        return [];
+    }
+    if ($game === '') {
+        throw new InvalidArgumentException('Pick the game before its expansions.');
+    }
+    $allowed = array_values(array_unique([...(game_expansions()[$game] ?? []), ...$alsoAllowed]));
+    foreach ($expansions as $expansion) {
+        if (!in_array($expansion, $allowed, true)) {
+            throw new InvalidArgumentException("$expansion isn't an expansion of $game.");
+        }
+    }
+    return array_values(array_intersect($allowed, $expansions));
+}
+
+/** HTML for the expansions a match was played with, to follow its game's name; empty if none. */
+function expansions_html(array $match): string
+{
+    return empty($match['expansions'])
+        ? ''
+        : ' <span class="with-expansions">+ ' . e(implode(', ', $match['expansions'])) . '</span>';
+}
+
+/**
+ * Optional expansion chips for whichever game is picked in the form's $gameField radios: one set per
+ * game that has expansions, with only the picked game's shown (and sent).
+ * @param string[] $chosen expansions ticked to start with
+ * @param array<string, string[]> $alsoOffered extra expansions to offer for a game (an older match's own)
+ */
+function expansion_picker(?string $chosenGame, array $chosen, array $alsoOffered = [], string $gameField = 'game'): void
+{
+    $all = game_expansions();
+    foreach ($alsoOffered as $game => $extra) {
+        $all[$game] = array_values(array_unique([...($all[$game] ?? []), ...$extra]));
+    }
+    $all = array_filter($all);
+    if (!$all) {
+        return;
+    }
+    foreach ($all as $game => $expansions):
+        $shown = $game === $chosenGame;
+        ?>
+        <fieldset class="expansion-field" data-game="<?= e($game) ?>" <?= $shown ? '' : 'hidden disabled' ?>>
+            <legend class="label">Expansions <span class="optional">(optional)</span></legend>
+            <div class="chips">
+                <?php foreach ($expansions as $expansion): ?>
+                    <label>
+                        <input type="checkbox" name="expansions[]" value="<?= e($expansion) ?>"
+                            <?= $shown && in_array($expansion, $chosen, true) ? 'checked' : '' ?>>
+                        <span><?= e($expansion) ?></span>
+                    </label>
+                <?php endforeach ?>
+            </div>
+        </fieldset>
+    <?php endforeach ?>
+    <script>
+        (() => {
+            const form = document.querySelector('.expansion-field').closest('form');
+            const update = () => {
+                const game = form.querySelector(<?= json_encode('input[name="' . $gameField . '"]:checked') ?>)?.value ?? '';
+                form.querySelectorAll('.expansion-field').forEach(field => {
+                    const shown = field.dataset.game === game;
+                    field.hidden = !shown;
+                    // A hidden game's expansions aren't sent, and aren't still ticked if it's picked again.
+                    field.disabled = !shown;
+                    if (!shown) field.querySelectorAll('input').forEach(input => { input.checked = false; });
+                });
+            };
+            form.querySelectorAll(<?= json_encode('input[name="' . $gameField . '"]') ?>).forEach(radio => {
+                radio.addEventListener('change', update);
+            });
+        })();
+    </script>
+    <?php
+}
+
 /** Removes the game from the list; past history entries keep their game name. */
 function delete_game(string $name): void
 {
@@ -719,14 +804,18 @@ function validate_match(string $winner, string $game, array $players, string $lo
     return $players;
 }
 
-/** @param string[] $players ids of everyone else who played */
-function set_holder(string $id, string $game, array $players, string $location): void
+/**
+ * @param string[] $players ids of everyone else who played
+ * @param string[] $expansions the game's expansions played with, if any
+ */
+function set_holder(string $id, string $game, array $players, string $location, array $expansions = []): void
 {
     if (!isset(people()[$id])) {
         throw new InvalidArgumentException('Unknown person.');
     }
     $previous = current_holder()['id'];
     $players = validate_match($id, $game, $players, $location);
+    $expansions = clean_match_expansions($game, $expansions);
     if (!is_dir(dirname(DATA_FILE))) {
         mkdir(dirname(DATA_FILE), 0775, true);
     }
@@ -745,7 +834,7 @@ function set_holder(string $id, string $game, array $players, string $location):
         'players' => $players,
         'location' => $location,
         'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
-    ]);
+    ] + ($expansions ? ['expansions' => $expansions] : []));
     file_put_contents(LOG_FILE, $entry . "\n", FILE_APPEND | LOCK_EX);
     forget_future_match_on(new DateTimeImmutable($now));
 }
@@ -777,8 +866,10 @@ function delete_history_entry(string $at, string $to): bool
  * this winner, and a match newer than all others makes the winner the current holder.
  * @param string $game empty when it wasn't recorded
  * @param string[] $players ids of everyone who played
+ * @param string[] $expansions the game's expansions played with, if any
+ * @param string[] $keepExpansions expansions allowed even if no longer listed for the game (when editing)
  */
-function add_history_entry(DateTimeInterface $at, string $winner, string $game, array $players, string $location): void
+function add_history_entry(DateTimeInterface $at, string $winner, string $game, array $players, string $location, array $expansions = [], array $keepExpansions = []): void
 {
     if (!isset(people()[$winner])) {
         throw new InvalidArgumentException('Pick who won.');
@@ -787,6 +878,7 @@ function add_history_entry(DateTimeInterface $at, string $winner, string $game, 
         throw new InvalidArgumentException("The match can't be in the future.");
     }
     $players = validate_match($winner, $game, $players, $location, true);
+    $expansions = clean_match_expansions($game, $expansions, $keepExpansions);
 
     $entries = log_entries();
     $index = 0;
@@ -801,7 +893,7 @@ function add_history_entry(DateTimeInterface $at, string $winner, string $game, 
         'players' => $players,
         'location' => $location,
         'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
-    ];
+    ] + ($expansions ? ['expansions' => $expansions] : []);
     if (isset($entries[$index])) {
         $entries[$index]['from'] = $winner;
     }
@@ -814,8 +906,9 @@ function add_history_entry(DateTimeInterface $at, string $winner, string $game, 
  * Replaces the history entry recorded at $oldAt for $oldTo. Done as a delete and re-add, so
  * the chain of holders (and the current holder) follows a changed date or winner.
  * @param string[] $players ids of everyone who played
+ * @param string[] $expansions the game's expansions played with, if any
  */
-function update_history_entry(string $oldAt, string $oldTo, DateTimeInterface $at, string $winner, string $game, array $players, string $location): void
+function update_history_entry(string $oldAt, string $oldTo, DateTimeInterface $at, string $winner, string $game, array $players, string $location, array $expansions = []): void
 {
     // Check everything first, so a bad edit can't lose the original entry.
     if (!isset(people()[$winner])) {
@@ -825,10 +918,14 @@ function update_history_entry(string $oldAt, string $oldTo, DateTimeInterface $a
         throw new InvalidArgumentException("A history entry can't be in the future.");
     }
     validate_match($winner, $game, $players, $location, true);
+    $old = find_history_entry($oldAt, $oldTo);
+    // An expansion since removed from the game's list can stay on the match it was played in.
+    $keep = ($old['game'] ?? null) === $game ? $old['expansions'] ?? [] : [];
+    clean_match_expansions($game, $expansions, $keep);
     if (!delete_history_entry($oldAt, $oldTo)) {
         throw new InvalidArgumentException('That history entry no longer exists.');
     }
-    add_history_entry($at, $winner, $game, $players, $location);
+    add_history_entry($at, $winner, $game, $players, $location, $expansions, $keep);
 }
 
 /** @return ?array the history entry recorded at $at for $to */
@@ -845,7 +942,7 @@ function find_history_entry(string $at, string $to): ?array
 /**
  * Matches arranged for later, soonest first. A match stays listed until the end of its day,
  * so tonight's match is still the next one while it's being played (until its result is recorded).
- * @return array<array{at: string, game: ?string, players: string[], location: string}>
+ * @return array<array{at: string, game: ?string, players: string[], location: string, expansions?: string[]}>
  */
 function future_matches(): array
 {
@@ -867,18 +964,21 @@ function save_future_matches(array $matches): void
 /**
  * Arranges a match for a later date. The game and who's playing may not be known yet.
  * @param string[] $players ids of everyone expected to play
+ * @param string[] $expansions the game's expansions to play with, if any
  */
-function add_future_match(DateTimeInterface $at, string $game, array $players, string $location): void
+function add_future_match(DateTimeInterface $at, string $game, array $players, string $location, array $expansions = []): void
 {
     $matches = future_matches();
-    $matches[] = future_match($at, $game, $players, $location);
+    $matches[] = future_match($at, $game, $players, $location, $expansions);
     save_future_matches($matches);
 }
 
 /** Replaces the future match arranged for $oldAt. */
-function update_future_match(string $oldAt, DateTimeInterface $at, string $game, array $players, string $location): void
+function update_future_match(string $oldAt, DateTimeInterface $at, string $game, array $players, string $location, array $expansions = []): void
 {
-    $match = future_match($at, $game, $players, $location);
+    $old = find_future_match($oldAt);
+    $keep = ($old['game'] ?? null) === $game ? $old['expansions'] ?? [] : [];
+    $match = future_match($at, $game, $players, $location, $expansions, $keep);
     $matches = future_matches();
     $index = array_search($oldAt, array_column($matches, 'at'), true);
     if ($index === false) {
@@ -888,19 +988,28 @@ function update_future_match(string $oldAt, DateTimeInterface $at, string $game,
     save_future_matches($matches);
 }
 
-/** Sets just the game of the future match arranged for $at; an empty game means not decided. */
-function set_future_game(string $at, string $game): void
+/**
+ * Sets just the game (and any of its expansions) of the future match arranged for $at; an empty game means not decided.
+ * @return list<string> the expansions as saved
+ */
+function set_future_game(string $at, string $game, array $expansions = []): array
 {
     if ($game !== '' && !in_array($game, games(), true)) {
         throw new InvalidArgumentException('Pick which game will be played.');
     }
+    $expansions = clean_match_expansions($game, $expansions);
     $matches = future_matches();
     $index = array_search($at, array_column($matches, 'at'), true);
     if ($index === false) {
         throw new InvalidArgumentException('That match is no longer arranged.');
     }
     $matches[$index]['game'] = $game === '' ? null : $game;
+    unset($matches[$index]['expansions']);
+    if ($expansions) {
+        $matches[$index]['expansions'] = $expansions;
+    }
     save_future_matches($matches);
+    return $expansions;
 }
 
 /** @return ?array the future match arranged for $at */
@@ -914,8 +1023,11 @@ function find_future_match(string $at): ?array
     return null;
 }
 
-/** Checks a future match's details and returns it as stored. */
-function future_match(DateTimeInterface $at, string $game, array $players, string $location): array
+/**
+ * Checks a future match's details and returns it as stored.
+ * @param string[] $keepExpansions expansions allowed even if no longer listed for the game (when editing)
+ */
+function future_match(DateTimeInterface $at, string $game, array $players, string $location, array $expansions = [], array $keepExpansions = []): array
 {
     if ($at->getTimestamp() <= time()) {
         throw new InvalidArgumentException('A future match needs a date in the future.');
@@ -926,6 +1038,7 @@ function future_match(DateTimeInterface $at, string $game, array $players, strin
     if ($game !== '' && !in_array($game, games(), true)) {
         throw new InvalidArgumentException('Pick which game will be played.');
     }
+    $expansions = clean_match_expansions($game, $expansions, $keepExpansions);
     $players = array_values(array_unique($players));
     foreach ($players as $player) {
         if (!isset(people()[$player])) {
@@ -937,7 +1050,7 @@ function future_match(DateTimeInterface $at, string $game, array $players, strin
         'game' => $game === '' ? null : $game,
         'players' => $players,
         'location' => $location,
-    ];
+    ] + ($expansions ? ['expansions' => $expansions] : []);
 }
 
 /** @return bool false if no future match was arranged for $at */
@@ -1026,7 +1139,7 @@ function history_list(array $history, ?string $deleteToken = null): void
                     <span><?= $h['from'] === null ? e(person_name(null)) : player_link($h['from'], false) ?> → <strong><?= player_link($h['to'], false) ?></strong></span>
                     <?php if (!empty($h['game']) || !empty($h['players'])): ?>
                         <small>
-                            Won<?= empty($h['game']) ? '' : ' at ' . game_link($h['game']) ?>
+                            Won<?= empty($h['game']) ? '' : ' at ' . game_link($h['game']) . expansions_html($h) ?>
                             <?php if (!empty($h['players'])): ?>
                                 against <?= implode(', ', array_map(fn($id) => player_link($id, false), $h['players'])) ?>
                             <?php endif ?>
@@ -1040,7 +1153,7 @@ function history_list(array $history, ?string $deleteToken = null): void
                         <div class="entry-actions">
                             <a class="link" href="admin.php?<?= e(http_build_query(['edit' => $h['at'], 'to' => $h['to']])) ?>">Edit</a>
                             <form method="post" class="delete-entry"
-                                  data-confirm="<?= e(person_name($h['to']) . (empty($h['game']) ? '' : ' winning ' . $h['game'])) ?>">
+                                  data-confirm="<?= e(person_name($h['to']) . (empty($h['game']) ? '' : ' winning ' . $h['game'] . (empty($h['expansions']) ? '' : ' + ' . implode(', ', $h['expansions'])))) ?>">
                                 <input type="hidden" name="csrf" value="<?= e($deleteToken) ?>">
                                 <input type="hidden" name="delete_at" value="<?= e($h['at']) ?>">
                                 <input type="hidden" name="delete_to" value="<?= e($h['to']) ?>">
@@ -1083,7 +1196,7 @@ function future_list(array $matches, ?string $deleteToken = null): void
         <?php foreach ($matches as $m): ?>
             <li>
                 <div>
-                    <span><?= $m['game'] ? '<strong>' . game_link($m['game']) . '</strong>' : 'Game not decided yet' ?></span>
+                    <span><?= $m['game'] ? '<strong>' . game_link($m['game']) . '</strong>' . expansions_html($m) : 'Game not decided yet' ?></span>
                     <?php if ($m['players']): ?>
                         <small>Playing: <?= implode(', ', array_map(fn($id) => player_link($id, false), $m['players'])) ?></small>
                     <?php endif ?>

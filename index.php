@@ -31,7 +31,7 @@ page_head('The Crown');
             <?php if ($lastWin): ?>
                 <p class="won">
                     <?php if (!empty($lastWin['game'])): ?>
-                        Won at <strong><?= game_link($lastWin['game']) ?></strong>
+                        Won at <strong><?= game_link($lastWin['game']) ?></strong><?= expansions_html($lastWin) ?>
                         <?php if (!empty($lastWin['players'])): ?><br>against<?php endif ?>
                     <?php else: ?>
                         Won against
@@ -60,7 +60,7 @@ page_head('The Crown');
     <?php if ($next): ?>
         <p class="won next-match">
             Next match <strong><time datetime="<?= e($next['at']) ?>"><?= e($next['at']) ?></time></strong>
-            <?php if ($next['game']): ?><br>playing <strong><?= game_link($next['game']) ?></strong><?php endif ?>
+            <?php if ($next['game']): ?><br>playing <strong><?= game_link($next['game']) ?></strong><?= expansions_html($next) ?><?php endif ?>
             <?php if ($next['players']): ?><br>with <?= implode(', ', array_map(fn($id) => player_link($id, false), $next['players'])) ?><?php endif ?>
             <br>📍 <?= e($next['location']) ?>
         </p>

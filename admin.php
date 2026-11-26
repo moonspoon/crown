@@ -130,18 +130,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $game = (string) ($_POST['game'] ?? '');
             $players = array_map('strval', (array) ($_POST['players'] ?? []));
             $location = (string) ($_POST['location'] ?? '');
+            $expansions = array_map('strval', (array) ($_POST['expansions'] ?? []));
             if (isset($_POST['edit_at'], $_POST['edit_to'])) {
-                update_history_entry((string) $_POST['edit_at'], (string) $_POST['edit_to'], $at, $winner, $game, $players, $location);
+                update_history_entry((string) $_POST['edit_at'], (string) $_POST['edit_to'], $at, $winner, $game, $players, $location, $expansions);
                 header('Location: admin.php?edited');
             } elseif (isset($_POST['edit_future'])) {
-                update_future_match((string) $_POST['edit_future'], $at, $game, $players, $location);
+                update_future_match((string) $_POST['edit_future'], $at, $game, $players, $location, $expansions);
                 header('Location: admin.php?edited=future');
             } elseif ($at->getTimestamp() > time()) {
                 // A date still to come arranges a match; it has no winner and stays out of the history.
-                add_future_match($at, $game, $players, $location);
+                add_future_match($at, $game, $players, $location, $expansions);
                 header('Location: admin.php?added=future');
             } else {
-                add_history_entry($at, $winner, $game, $players, $location);
+                add_history_entry($at, $winner, $game, $players, $location, $expansions);
                 header('Location: admin.php?added');
             }
             exit;
@@ -169,7 +170,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 $kept = current_holder()['id'] === $id;
-                set_holder($id, (string) ($_POST['game'] ?? ''), array_map('strval', (array) ($_POST['players'] ?? [])), (string) ($_POST['location'] ?? ''));
+                set_holder($id, (string) ($_POST['game'] ?? ''), array_map('strval', (array) ($_POST['players'] ?? [])), (string) ($_POST['location'] ?? ''),
+                    array_map('strval', (array) ($_POST['expansions'] ?? [])));
                 $message = $kept
                     ? people()[$id]['name'] . ' kept the crown.'
                     : 'Crown passed to ' . people()[$id]['name'] . '.';
@@ -409,6 +411,7 @@ page_head('Crown Admin');
                 : date('Y-m-d\TH:i', isset($_GET['future']) ? strtotime('+1 week 19:45') : time()));
             $chosenWinner = $_POST['winner'] ?? ($editing['to'] ?? null);
             $chosenGame = $_POST['game'] ?? ($editing['game'] ?? null);
+            $chosenExpansions = isset($_POST['add_entry']) ? (array) ($_POST['expansions'] ?? []) : ($editing['expansions'] ?? []);
             $chosenPlayers = isset($_POST['add_entry'])
                 ? (array) ($_POST['players'] ?? [])
                 : ($editing ? array_merge($isFuture ? [] : [$editing['to']], $editing['players'] ?? []) : array_keys(people()));
@@ -461,6 +464,11 @@ page_head('Crown Admin');
                     </div>
                 </fieldset>
 
+                <?php
+                // An expansion since removed from the game's list is still offered on the match it was played in.
+                expansion_picker($chosenGame, $chosenExpansions, $editing && !empty($editing['game']) ? [$editing['game'] => $editing['expansions'] ?? []] : []);
+                ?>
+
                 <fieldset>
                     <legend class="label" data-past="Who played" data-future="Who's playing">Who played</legend>
                     <div class="chips">
@@ -502,6 +510,7 @@ page_head('Crown Admin');
             // if one was arranged, or else assume the old holder played.
             $today = array_values(array_filter(future_matches(), fn($m) => substr($m['at'], 0, 10) === date('Y-m-d')))[0] ?? null;
             $chosenGame = $_POST['game'] ?? ($today['game'] ?? null);
+            $chosenExpansions = isset($_POST['confirm']) ? (array) ($_POST['expansions'] ?? []) : ($today['expansions'] ?? []);
             $chosenPlayers = isset($_POST['confirm'])
                 ? (array) ($_POST['players'] ?? [])
                 : (($today['players'] ?? []) ?: array_filter([$holder['id']]));
@@ -529,6 +538,8 @@ page_head('Crown Admin');
                         <?php endforeach ?>
                     </div>
                 </fieldset>
+
+                <?php expansion_picker($chosenGame, $chosenExpansions) ?>
 
                 <fieldset>
                     <legend class="label">Who else played</legend>
