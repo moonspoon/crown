@@ -80,12 +80,16 @@ h1 { margin: 12px 0 4px; font-size: 2rem; }
     content: attr(data-hundred);
     white-space: nowrap;
     position: absolute;
-    right: -6%;
+    left: 50%;
     top: -6%;
+    transform: translateX(-50%);
     font-size: .4em;
     line-height: 1;
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5));
 }
+/* Under the crown on the holder's big icon, so the crown doesn't hide it. */
+.crown + .avatar[data-hundred]::before,
+.crown + .player-link .avatar[data-hundred]::before { top: 13%; z-index: 2; }
 .avatar[data-streak]::after {
     content: attr(data-streak);
     white-space: nowrap;
