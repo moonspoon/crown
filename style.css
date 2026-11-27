@@ -76,7 +76,8 @@ h1 { margin: 12px 0 4px; font-size: 2rem; }
 /* The holder on a winning streak gets a star on their icon. */
 .avatar[data-streak] { position: relative; }
 .avatar[data-streak]::after {
-    content: "⭐";
+    content: attr(data-streak);
+    white-space: nowrap;
     position: absolute;
     left: 50%;
     bottom: -4%;

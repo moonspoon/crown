@@ -748,34 +748,45 @@ function game_counts(): array
     return $counts;
 }
 
-/** Wins in a row needed for the star on the holder's icon. */
+/** Wins in a row that earn a star on someone's icon; each further run of this many earns another. */
 const STREAK_FOR_STAR = 3;
 
-/** How many matches in a row the current holder has won, counting back from the latest one. */
-function holder_win_streak(): int
+/** More stars than this show as one star and a count, so they fit on the icon. */
+const MAX_STARS_SHOWN = 5;
+
+/**
+ * How many stars each person has earned across the whole history: one for every STREAK_FOR_STAR
+ * matches won in a row (keeping the crown counts, as on the stats page), so a run of 6 earns two.
+ * Missing if they have none.
+ * @return array<string, int>
+ */
+function streak_stars(): array
 {
-    $holder = current_holder()['id'];
-    $streak = 0;
-    foreach (array_reverse(log_entries()) as $entry) {
-        if ($holder === null || $entry['to'] !== $holder) {
-            break;
+    $stars = [];
+    $run = 0;
+    $previous = null;
+    foreach (log_entries() as $entry) {
+        $run = $entry['to'] === $previous ? $run + 1 : 1;
+        $previous = $entry['to'];
+        if ($run % STREAK_FOR_STAR === 0) {
+            $stars[$previous] = ($stars[$previous] ?? 0) + 1;
         }
-        $streak++;
     }
-    return $streak;
+    return $stars;
 }
 
-/** Attributes for an avatar: a star overlay when $id is the holder on a winning streak; empty otherwise. */
+/** Attributes for an avatar: a star overlay for each STREAK_FOR_STAR wins in a row they've completed; empty if none. */
 function streak_attrs(string $id): string
 {
-    static $streak = null;
-    if ($id !== current_holder()['id']) {
+    static $stars = null;
+    $stars ??= streak_stars();
+    $n = $stars[$id] ?? 0;
+    if (!$n) {
         return '';
     }
-    $streak ??= holder_win_streak();
-    return $streak >= STREAK_FOR_STAR
-        ? ' data-streak="' . $streak . '" title="' . $streak . ' wins in a row"'
-        : '';
+    $shown = $n > MAX_STARS_SHOWN ? "⭐×$n" : str_repeat('⭐', $n);
+    $title = $n === 1 ? STREAK_FOR_STAR . ' wins in a row' : "$n times won " . STREAK_FOR_STAR . ' in a row';
+    return ' data-streak="' . e($shown) . '" title="' . e($title) . '"';
 }
 
 /** @return array{id: ?string, since: ?string} */
