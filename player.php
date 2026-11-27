@@ -104,10 +104,12 @@ foreach ($gameNames as $n => $game) {
 // Matches played at each game, and when this person last played each one.
 $playedByGame = [];
 $lastPlayed = [];
+$lastExpansions = [];
 foreach ($attended as $c) {
     if (!empty($c['game'])) {
         $playedByGame[$c['game']] = ($playedByGame[$c['game']] ?? 0) + 1;
         $lastPlayed[$c['game']] = strtotime($c['at']);
+        $lastExpansions[$c['game']] = expansions_text($c);
     }
 }
 arsort($playedByGame);
@@ -253,7 +255,7 @@ page_head($person['name']);
             <div class="bars since-crown" aria-label="Days since <?= e($person['name']) ?> last played each game">
                 <?php foreach ($lastPlayed as $game => $at): ?>
                     <?php $d = (int) floor(($now - $at) / 86400) ?>
-                    <div class="bar-row" data-tip="<?= e(game_label($game) . ': last played ' . date('j M Y', $at)) ?>">
+                    <div class="bar-row" data-tip="<?= e(game_label($game) . ': last played ' . date('j M Y', $at) . $lastExpansions[$game]) ?>">
                         <span class="bar-label"><?= game_link($game) ?></span>
                         <span class="bar-track">
                             <?php if ($d): ?><span class="bar" style="width: <?= round(100 * $d / $maxSincePlayed, 1) ?>%; background: <?= $gameColour[$game] ?? 'var(--gold)' ?>"></span><?php endif ?>

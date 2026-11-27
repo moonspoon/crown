@@ -74,9 +74,11 @@ $maxGame = $gameRows ? max(array_column($gameRows, 1)) : 0;
 
 // When each game was last played, longest ago first.
 $gameLastPlayed = [];
+$gameLastExpansions = [];
 foreach ($changes as $c) {
     if (!empty($c['game'])) {
         $gameLastPlayed[$c['game']] = strtotime($c['at']);
+        $gameLastExpansions[$c['game']] = expansions_text($c);
     }
 }
 asort($gameLastPlayed);
@@ -297,7 +299,7 @@ page_head('Crown Stats');
             <div class="bars since-crown" aria-label="Days since each game was last played">
                 <?php foreach ($gameLastPlayed as $game => $at): ?>
                     <?php $d = (int) floor(($now - $at) / 86400) ?>
-                    <div class="bar-row" data-tip="<?= e($game . ': last played ' . date('j M Y', $at) . ($d ? ' (' . days($d * 86400) . ' ago)' : ' (today)')) ?>">
+                    <div class="bar-row" data-tip="<?= e($game . ': last played ' . date('j M Y', $at) . $gameLastExpansions[$game] . ($d ? ' (' . days($d * 86400) . ' ago)' : ' (today)')) ?>">
                         <span class="bar-label"><?= game_link($game) ?></span>
                         <span class="bar-track">
                             <?php if ($d): ?><span class="bar" style="width: <?= round(100 * $d / $maxGameDaysSince, 1) ?>%"></span><?php endif ?>

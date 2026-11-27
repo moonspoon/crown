@@ -6,6 +6,8 @@ $entries = log_entries();
 $hasPrePandemic = (bool) array_filter($entries, 'is_pre_pandemic');
 $counts = [];
 $lastPlayed = [];
+// The expansions of each game's last match, if any.
+$lastExpansions = [];
 $everPlayed = [];
 foreach ($entries as $entry) {
     if (empty($entry['game'])) {
@@ -14,7 +16,10 @@ foreach ($entries as $entry) {
     $everPlayed[$entry['game']] = true;
     if (include_pre_pandemic() || !is_pre_pandemic($entry)) {
         $counts[$entry['game']] = ($counts[$entry['game']] ?? 0) + 1;
-        $lastPlayed[$entry['game']] = max($lastPlayed[$entry['game']] ?? 0, strtotime($entry['at']));
+        if (strtotime($entry['at']) >= ($lastPlayed[$entry['game']] ?? 0)) {
+            $lastPlayed[$entry['game']] = strtotime($entry['at']);
+            $lastExpansions[$entry['game']] = expansions_text($entry);
+        }
     }
 }
 $ranges = game_players();
@@ -62,7 +67,7 @@ page_head('Game Details');
                             <small><?= e($players) ?></small>
                         <?php endif ?>
                         <?php if (isset($lastPlayed[$game])): ?>
-                            <small>Last played <?= e(date('j M Y', $lastPlayed[$game])) ?></small>
+                            <small>Last played <?= e(date('j M Y', $lastPlayed[$game]) . $lastExpansions[$game]) ?></small>
                         <?php endif ?>
                     </div>
                     <span class="times-played"><?= $played ? 'Played ' . $played . ($played === 1 ? ' time' : ' times') : (isset($everPlayed[$game]) ? 'Not played since the pandemic' : 'Not played yet') ?></span>

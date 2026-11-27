@@ -665,6 +665,12 @@ function clean_match_expansions(string $game, array $expansions, array $alsoAllo
     return array_values(array_intersect($allowed, $expansions));
 }
 
+/** Plain text for the expansions a match was played with, e.g. " with Seaside, Alchemy"; empty if none. */
+function expansions_text(array $match): string
+{
+    return empty($match['expansions']) ? '' : ' with ' . implode(', ', $match['expansions']);
+}
+
 /** HTML for the expansions a match was played with, to follow its game's name; empty if none. */
 function expansions_html(array $match): string
 {
