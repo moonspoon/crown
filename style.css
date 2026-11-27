@@ -74,7 +74,18 @@ h1 { margin: 12px 0 4px; font-size: 2rem; }
 }
 
 /* The holder on a winning streak gets a star on their icon. */
-.avatar[data-streak] { position: relative; }
+.avatar[data-streak], .avatar[data-hundred] { position: relative; }
+/* A 💯 for every 100 matches someone has played. */
+.avatar[data-hundred]::before {
+    content: attr(data-hundred);
+    white-space: nowrap;
+    position: absolute;
+    right: -6%;
+    top: -6%;
+    font-size: .4em;
+    line-height: 1;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5));
+}
 .avatar[data-streak]::after {
     content: attr(data-streak);
     white-space: nowrap;

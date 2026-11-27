@@ -126,7 +126,7 @@ page_head($person['name']);
 ?>
 <main class="stage stats">
     <?php if ($holderId === $id): ?><div class="crown">👑</div><?php endif ?>
-    <div class="avatar big<?= $holderId === $id ? '' : ' not-holder' ?>"<?= avatar_style($person) . streak_attrs($id) ?>><?= e($person['icon']) ?></div>
+    <div class="avatar big<?= $holderId === $id ? '' : ' not-holder' ?>"<?= avatar_style($person) . badge_attrs($id) ?>><?= e($person['icon']) ?></div>
     <h1><?= e($person['name']) ?></h1>
     <?php if ($hasPrePandemic) pre_pandemic_toggle(['id' => $id]) ?>
 

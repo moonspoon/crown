@@ -775,18 +775,53 @@ function streak_stars(): array
     return $stars;
 }
 
-/** Attributes for an avatar: a star overlay for each STREAK_FOR_STAR wins in a row they've completed; empty if none. */
-function streak_attrs(string $id): string
+/** Matches played (won or lost) that earn a 💯 on someone's icon; each further this many earns another. */
+const MATCHES_FOR_HUNDRED = 100;
+
+/** More 💯s than this show as one and a count, so they fit on the icon. */
+const MAX_HUNDREDS_SHOWN = 3;
+
+/**
+ * How many matches each person has played, winning or not. Like the stats shown by default, this
+ * leaves out pre-pandemic matches, whatever the page's pre-pandemic switch is set to.
+ * @return array<string, int>
+ */
+function matches_played(): array
 {
-    static $stars = null;
-    $stars ??= streak_stars();
-    $n = $stars[$id] ?? 0;
-    if (!$n) {
-        return '';
+    $played = [];
+    foreach (log_entries() as $entry) {
+        if (is_pre_pandemic($entry)) {
+            continue;
+        }
+        foreach (array_unique([$entry['to'], ...($entry['players'] ?? [])]) as $id) {
+            $played[$id] = ($played[$id] ?? 0) + 1;
+        }
     }
-    $shown = $n > MAX_STARS_SHOWN ? "⭐×$n" : str_repeat('⭐', $n);
-    $title = $n === 1 ? STREAK_FOR_STAR . ' wins in a row' : "$n times won " . STREAK_FOR_STAR . ' in a row';
-    return ' data-streak="' . e($shown) . '" title="' . e($title) . '"';
+    return $played;
+}
+
+/**
+ * Attributes for an avatar's badges: a star for each STREAK_FOR_STAR wins in a row they've completed,
+ * and a 💯 for every MATCHES_FOR_HUNDRED matches they've played. Empty if they have neither.
+ */
+function badge_attrs(string $id): string
+{
+    static $stars = null, $played = null;
+    $stars ??= streak_stars();
+    $played ??= matches_played();
+    $attrs = '';
+    $titles = [];
+    $n = $stars[$id] ?? 0;
+    if ($n) {
+        $attrs .= ' data-streak="' . e($n > MAX_STARS_SHOWN ? "⭐×$n" : str_repeat('⭐', $n)) . '"';
+        $titles[] = $n === 1 ? STREAK_FOR_STAR . ' wins in a row' : "$n times won " . STREAK_FOR_STAR . ' in a row';
+    }
+    $hundreds = intdiv($played[$id] ?? 0, MATCHES_FOR_HUNDRED);
+    if ($hundreds) {
+        $attrs .= ' data-hundred="' . e($hundreds > MAX_HUNDREDS_SHOWN ? "💯×$hundreds" : str_repeat('💯', $hundreds)) . '"';
+        $titles[] = number_format($played[$id]) . ' matches played';
+    }
+    return $titles ? $attrs . ' title="' . e(implode(' · ', $titles)) . '"' : '';
 }
 
 /** @return array{id: ?string, since: ?string} */
