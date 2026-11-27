@@ -4,10 +4,18 @@ require __DIR__ . '/lib.php';
 $holder = current_holder();
 $people = people();
 $current = $holder['id'] ? $people[$holder['id']] : null;
-// The match that gave the current holder the crown, if it was recorded with a game or players.
-$lastWin = history(1)[0] ?? null;
-if (($lastWin['to'] ?? null) !== $holder['id'] || (empty($lastWin['game']) && empty($lastWin['players']))) {
-    $lastWin = null;
+// The matches the current holder has won in a row, newest first: the one they took the crown at,
+// and any they've kept it at since.
+$wins = [];
+foreach (history(null) as $entry) {
+    if ($entry['to'] !== $holder['id']) {
+        break;
+    }
+    $wins[] = $entry;
+}
+// A single win is only worth showing if it was recorded with a game or players.
+if (count($wins) === 1 && empty($wins[0]['game']) && empty($wins[0]['players'])) {
+    $wins = [];
 }
 $next = future_matches()[0] ?? null;
 // Who's logged in, for the corner link; visitors who never logged in don't get a session started for them.
@@ -28,18 +36,25 @@ page_head('The Crown');
                 <h1><?= e($current['name']) ?></h1>
             </a>
             <p class="since" data-since="<?= e($holder['since']) ?>"></p>
-            <?php if ($lastWin): ?>
-                <p class="won">
-                    <?php if (!empty($lastWin['game'])): ?>
-                        Won at <strong><?= game_link($lastWin['game']) ?></strong><?= expansions_html($lastWin) ?>
-                        <?php if (!empty($lastWin['players'])): ?><br>against<?php endif ?>
-                    <?php else: ?>
+            <?php if (count($wins) > 1): ?>
+                <p class="label win-run-title">Won <?= count($wins) ?> in a row</p>
+            <?php endif ?>
+            <?php foreach ($wins as $win): ?>
+                <p class="won<?= count($wins) > 1 ? ' win-run' : '' ?>">
+                    <?php if (count($wins) > 1): ?>
+                        <time class="win-date" datetime="<?= e($win['at']) ?>"><?= e(date('j M Y', strtotime($win['at']))) ?></time><br>
+                    <?php endif ?>
+                    <?php if (!empty($win['game'])): ?>
+                        Won at <strong><?= game_link($win['game']) ?></strong><?= expansions_html($win) ?>
+                        <?php if (!empty($win['players'])): ?><br>against<?php endif ?>
+                    <?php elseif (!empty($win['players'])): ?>
                         Won against
                     <?php endif ?>
-                    <?= implode(', ', array_map(fn($id) => player_link($id, false), $lastWin['players'] ?? [])) ?>
-                    <br>📍 <?= e(entry_location($lastWin)) ?>
+                    <?= implode(', ', array_map(fn($id) => player_link($id, false), $win['players'] ?? [])) ?>
+                    <?php if (!empty($win['game']) || !empty($win['players'])): ?><br><?php endif ?>
+                    📍 <?= e(entry_location($win)) ?>
                 </p>
-            <?php endif ?>
+            <?php endforeach ?>
         <?php else: ?>
             <div class="avatar big empty">?</div>
             <h1>Nobody yet</h1>
@@ -94,6 +109,9 @@ if (since && since.dataset.since) {
     since.textContent = 'since ' + new Date(since.dataset.since).toLocaleString();
 }
 document.querySelectorAll('.next-match time').forEach(t => { t.textContent = match_time(t.dateTime); });
+document.querySelectorAll('.win-date').forEach(t => {
+    t.textContent = new Date(t.dateTime).toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'});
+});
 
 // Pick up changes made from the admin page without a manual refresh.
 async function poll() {
