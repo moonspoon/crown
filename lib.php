@@ -748,6 +748,36 @@ function game_counts(): array
     return $counts;
 }
 
+/** Wins in a row needed for the star on the holder's icon. */
+const STREAK_FOR_STAR = 3;
+
+/** How many matches in a row the current holder has won, counting back from the latest one. */
+function holder_win_streak(): int
+{
+    $holder = current_holder()['id'];
+    $streak = 0;
+    foreach (array_reverse(log_entries()) as $entry) {
+        if ($holder === null || $entry['to'] !== $holder) {
+            break;
+        }
+        $streak++;
+    }
+    return $streak;
+}
+
+/** Attributes for an avatar: a star overlay when $id is the holder on a winning streak; empty otherwise. */
+function streak_attrs(string $id): string
+{
+    static $streak = null;
+    if ($id !== current_holder()['id']) {
+        return '';
+    }
+    $streak ??= holder_win_streak();
+    return $streak >= STREAK_FOR_STAR
+        ? ' data-streak="' . $streak . '" title="' . $streak . ' wins in a row"'
+        : '';
+}
+
 /** @return array{id: ?string, since: ?string} */
 function current_holder(): array
 {

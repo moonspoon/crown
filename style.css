@@ -73,6 +73,18 @@ h1 { margin: 12px 0 4px; font-size: 2rem; }
     box-shadow: 0 0 40px rgba(245, 197, 66, .35);
 }
 
+/* The holder on a winning streak gets a star on their icon. */
+.avatar[data-streak] { position: relative; }
+.avatar[data-streak]::after {
+    content: "⭐";
+    position: absolute;
+    right: -4%;
+    bottom: -4%;
+    font-size: .45em;
+    line-height: 1;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .5));
+}
+
 .avatar.empty { border-color: var(--muted); box-shadow: none; color: var(--muted); }
 
 .court, .picker {
