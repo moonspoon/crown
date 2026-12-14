@@ -97,15 +97,25 @@ page_head(game_label($name));
 
     <?php
     // Above the History list when there are matches, so a long history doesn't bury it.
-    $showExpansions = function () use ($name) {
-        if (!$expansions = game_expansions()[$name] ?? []) {
+    $showExpansions = function () use ($name, $matches, $plural) {
+        // Times each expansion was played in the matches shown, including any since removed from the game's list.
+        $counts = array_fill_keys(game_expansions()[$name] ?? [], 0);
+        foreach ($matches as $m) {
+            foreach ($m['expansions'] ?? [] as $expansion) {
+                $counts[$expansion] = ($counts[$expansion] ?? 0) + 1;
+            }
+        }
+        if (!$counts) {
             return;
         }
         ?>
         <h2 class="label stats-title">Expansions</h2>
         <ul class="expansions" aria-label="Expansions for <?= e($name) ?>">
-            <?php foreach ($expansions as $expansion): ?>
-                <li><?= e($expansion) ?></li>
+            <?php foreach ($counts as $expansion => $n): ?>
+                <li>
+                    <span><?= e($expansion) ?></span>
+                    <span class="expansion-count<?= $n ? '' : ' none' ?>"><?= $n ? e('Played ' . $plural($n, 'time', 'times')) : 'Not recorded' ?></span>
+                </li>
             <?php endforeach ?>
         </ul>
         <?php

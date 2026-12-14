@@ -290,7 +290,9 @@ button.primary:disabled { opacity: .4; cursor: not-allowed; }
 .game-rename button.row-remove:hover { color: var(--err); }
 .game-rename button.row-add:hover { color: var(--text); }
 .expansions { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }
-.expansions li { padding: 8px 12px; border-radius: 8px; background: var(--panel); font-size: .95rem; }
+.expansions li { padding: 8px 12px; border-radius: 8px; background: var(--panel); font-size: .95rem; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.expansion-count { flex: none; color: var(--gold); font-size: .85rem; }
+.expansion-count.none { color: var(--muted); }
 .game-links { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .game-links a {
     display: inline-block;
@@ -438,3 +440,14 @@ button.link { background: none; border: 0; color: var(--muted); font: inherit; t
 .filter-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0; }
 .filter-pills a { padding: 6px 14px; border-radius: 999px; border: 2px solid #4a3f72; background: var(--panel); color: var(--text); text-decoration: none; font-size: .9rem; }
 .filter-pills a.active { border-color: var(--gold); background: rgba(245, 197, 66, .18); }
+
+.year-filter { margin: 8px 0 4px; font-size: .9rem; color: var(--muted); }
+.year-filter label { display: inline-flex; align-items: center; gap: 10px; }
+.year-filter select {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--muted);
+    border-radius: 8px;
+    padding: 4px 8px;
+}

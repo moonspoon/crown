@@ -9,15 +9,57 @@ if (!include_pre_pandemic()) {
 }
 $now = time();
 
-$heldFor = array_fill_keys(array_keys(people()), 0);
 // When each person last stopped holding the crown; the current holder's spell ends now.
+// Worked out over every match whatever year is picked, as it is about today.
 $lastHeldUntil = array_fill_keys(array_keys(people()), null);
 foreach ($changes as $i => $c) {
+    if (array_key_exists($c['to'], $lastHeldUntil)) {
+        $lastHeldUntil[$c['to']] = isset($changes[$i + 1]) ? strtotime($changes[$i + 1]['at']) : $now;
+    }
+}
+$holderId = $changes ? end($changes)['to'] : null;
+
+// When each game was last played, longest ago first (also about today, so over every match).
+$gameLastPlayed = [];
+$gameLastExpansions = [];
+foreach ($changes as $c) {
+    if (!empty($c['game'])) {
+        $gameLastPlayed[$c['game']] = strtotime($c['at']);
+        $gameLastExpansions[$c['game']] = expansions_text($c);
+    }
+}
+asort($gameLastPlayed);
+
+// The year filter: newest year first; anything else (or nothing) means all years.
+$years = array_values(array_unique(array_map(fn($c) => (int) date('Y', strtotime($c['at'])), $changes)));
+rsort($years);
+$year = in_array((int) ($_GET['year'] ?? 0), $years, true) ? (int) $_GET['year'] : null;
+// A past year's charts stop at the end of that year rather than now.
+$pastYear = $year !== null && $year < (int) date('Y', $now);
+
+// $timeline is $changes plus, for a year, whoever held the crown going into it from 1 January,
+// so time-based charts count only time within the year. That carried-in entry is not a match.
+$timeline = $changes;
+if ($year !== null) {
+    $yearStart = strtotime("$year-01-01 00:00:00");
+    $yearEnd = strtotime(($year + 1) . '-01-01 00:00:00');
+    $before = array_filter($changes, fn($c) => strtotime($c['at']) < $yearStart);
+    $changes = array_values(array_filter($changes, fn($c) => (int) date('Y', strtotime($c['at'])) === $year));
+    $timeline = $changes;
+    if ($before) {
+        array_unshift($timeline, ['at' => date('c', $yearStart), 'to' => end($before)['to'], 'carried' => true]);
+    }
+    if ($pastYear) {
+        $now = $yearEnd - 1;
+    }
+}
+
+$heldFor = array_fill_keys(array_keys(people()), 0);
+foreach ($timeline as $i => $c) {
     $start = strtotime($c['at']);
-    $end = isset($changes[$i + 1]) ? strtotime($changes[$i + 1]['at']) : $now;
+    $end = isset($timeline[$i + 1]) ? strtotime($timeline[$i + 1]['at']) : $now;
     if (isset($heldFor[$c['to']])) {
         $heldFor[$c['to']] += max(0, $end - $start);
-        $lastHeldUntil[$c['to']] = $end;
     }
 }
 $totalHeld = array_sum($heldFor);
@@ -29,10 +71,14 @@ $longestReign = array_fill_keys(array_keys(people()), null);
 $longestStreak = array_fill_keys(array_keys(people()), null);
 $reignStart = null;
 $reignWins = 0;
-foreach ($changes as $i => $c) {
+$streakStart = null;
+foreach ($timeline as $i => $c) {
     $reignStart ??= strtotime($c['at']);
-    $reignWins++;
-    $next = $changes[$i + 1] ?? null;
+    if (empty($c['carried'])) {
+        $streakStart ??= strtotime($c['at']);
+        $reignWins++;
+    }
+    $next = $timeline[$i + 1] ?? null;
     if ($next && $next['to'] === $c['to']) {
         continue;
     }
@@ -40,13 +86,14 @@ foreach ($changes as $i => $c) {
     $length = $reignEnd - $reignStart;
     if (isset(people()[$c['to']])) {
         if ($length > ($longestReign[$c['to']]['length'] ?? -1)) {
-            $longestReign[$c['to']] = ['length' => $length, 'from' => $reignStart, 'to' => $reignEnd, 'ongoing' => !$next];
+            $longestReign[$c['to']] = ['length' => $length, 'from' => $reignStart, 'to' => $reignEnd, 'ongoing' => !$next && !$pastYear];
         }
         if ($reignWins > ($longestStreak[$c['to']]['wins'] ?? 0)) {
-            $longestStreak[$c['to']] = ['wins' => $reignWins, 'from' => $reignStart, 'last' => strtotime($c['at']), 'ongoing' => !$next];
+            $longestStreak[$c['to']] = ['wins' => $reignWins, 'from' => $streakStart, 'last' => strtotime($c['at']), 'ongoing' => !$next && !$pastYear];
         }
     }
     $reignStart = null;
+    $streakStart = null;
     $reignWins = 0;
 }
 uasort($longestReign, fn($a, $b) => ($b['length'] ?? -1) <=> ($a['length'] ?? -1));
@@ -55,14 +102,18 @@ uasort($longestStreak, fn($a, $b) => ($b['wins'] ?? 0) <=> ($a['wins'] ?? 0));
 $maxStreak = max(1, ...array_values(array_map(fn($s) => $s['wins'] ?? 0, $longestStreak)));
 
 // Days since each person last had the crown, longest wait first; null means never held it.
-$holderId = $changes ? end($changes)['to'] : null;
 $daysSince = [];
 foreach ($lastHeldUntil as $id => $until) {
-    $daysSince[$id] = $until === null ? null : ($id === $holderId ? 0 : (int) floor(($now - $until) / 86400));
+    $daysSince[$id] = $until === null ? null : ($id === $holderId ? 0 : (int) floor((time() - $until) / 86400));
 }
 uasort($daysSince, fn($a, $b) => ($b ?? PHP_INT_MAX) <=> ($a ?? PHP_INT_MAX));
 $maxDaysSince = max(1, ...array_values(array_map(fn($d) => $d ?? 0, $daysSince)));
-$gameCounts = game_counts();
+$gameCounts = [];
+foreach ($changes as $c) {
+    if (!empty($c['game'])) {
+        $gameCounts[$c['game']] = ($gameCounts[$c['game']] ?? 0) + 1;
+    }
+}
 arsort($gameCounts);
 // [label, count, unknown?] rows, with matches that have no game recorded last.
 $gameRows = array_map(null, array_keys($gameCounts), array_values($gameCounts), array_fill(0, count($gameCounts), false));
@@ -72,17 +123,7 @@ if ($unknownGames) {
 }
 $maxGame = $gameRows ? max(array_column($gameRows, 1)) : 0;
 
-// When each game was last played, longest ago first.
-$gameLastPlayed = [];
-$gameLastExpansions = [];
-foreach ($changes as $c) {
-    if (!empty($c['game'])) {
-        $gameLastPlayed[$c['game']] = strtotime($c['at']);
-        $gameLastExpansions[$c['game']] = expansions_text($c);
-    }
-}
-asort($gameLastPlayed);
-$maxGameDaysSince = $gameLastPlayed ? max(1, (int) floor(($now - reset($gameLastPlayed)) / 86400)) : 1;
+$maxGameDaysSince = $gameLastPlayed ? max(1, (int) floor((time() - reset($gameLastPlayed)) / 86400)) : 1;
 
 // Matches per day of the week, Monday first, in the site's time zone.
 $weekdays = array_fill_keys(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], 0);
@@ -162,11 +203,30 @@ page_head('Crown Stats');
 ?>
 <main class="stage stats">
     <h1>Crown stats</h1>
-    <?php if ($hasPrePandemic) pre_pandemic_toggle() ?>
+    <?php if ($hasPrePandemic) pre_pandemic_toggle($year !== null ? ['year' => $year] : []) ?>
+    <?php if ($years): ?>
+        <form method="get" class="year-filter">
+            <?php if (include_pre_pandemic()): ?><input type="hidden" name="pre" value="1"><?php endif ?>
+            <label>
+                Year
+                <select name="year" onchange="this.form.submit()">
+                    <option value="">All</option>
+                    <?php foreach ($years as $y): ?>
+                        <option value="<?= $y ?>" <?= $y === $year ? 'selected' : '' ?>><?= $y ?></option>
+                    <?php endforeach ?>
+                </select>
+            </label>
+            <noscript><button type="submit">Update</button></noscript>
+        </form>
+    <?php endif ?>
     <?php if (!$changes): ?>
         <p class="since">No matches recorded yet.</p>
     <?php else: ?>
-        <p class="since">Since <?= e(date('j M Y', strtotime($changes[0]['at']))) ?></p>
+        <?php if ($year !== null): ?>
+            <p class="since"><?= count($changes) ?> <?= count($changes) === 1 ? 'match' : 'matches' ?> in <?= $year ?></p>
+        <?php else: ?>
+            <p class="since">Since <?= e(date('j M Y', strtotime($changes[0]['at']))) ?></p>
+        <?php endif ?>
 
         <h2 class="label stats-title">Time with the crown</h2>
         <div class="donut-wrap">
@@ -263,6 +323,7 @@ page_head('Crown Stats');
             <p class="since chart-note">* still going</p>
         <?php endif ?>
 
+        <?php if (!$pastYear): ?>
         <h2 class="label stats-title">Days since last holding the crown</h2>
         <div class="bars since-crown" aria-label="Days since each person last held the crown">
             <?php foreach ($daysSince as $id => $d): ?>
@@ -294,11 +355,13 @@ page_head('Crown Stats');
             <?php endforeach ?>
         </div>
 
-        <?php if ($gameLastPlayed): ?>
+        <?php endif ?>
+
+        <?php if ($gameLastPlayed && !$pastYear): ?>
             <h2 class="label stats-title">Days since game last played</h2>
             <div class="bars since-crown" aria-label="Days since each game was last played">
                 <?php foreach ($gameLastPlayed as $game => $at): ?>
-                    <?php $d = (int) floor(($now - $at) / 86400) ?>
+                    <?php $d = (int) floor((time() - $at) / 86400) ?>
                     <div class="bar-row" data-tip="<?= e($game . ': last played ' . date('j M Y', $at) . $gameLastExpansions[$game] . ($d ? ' (' . days($d * 86400) . ' ago)' : ' (today)')) ?>">
                         <span class="bar-label"><?= game_link($game) ?></span>
                         <span class="bar-track">
