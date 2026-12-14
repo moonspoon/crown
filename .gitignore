@@ -8,5 +8,9 @@ data/future.json
 data/colours.json
 data/game_icons.json
 data/game_players.json
+data/game_expansions.json
+data/game_links.json
+data/history.log.bak-*
 data/passwords.json
+data-bu/
 config.local.php
