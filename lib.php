@@ -1484,4 +1484,26 @@ function match_time(iso) {
 </head>
 <body>
 <?php
+    if (is_snow_season()) {
+        snow();
+    }
+}
+
+/** Whether it snows on the site: December only, in the site's time zone. */
+function is_snow_season(?int $at = null): bool
+{
+    return date('n', $at ?? time()) === '12';
+}
+
+/** Falling snow behind the page's content; each flake gets its own random size, speed and drift. */
+function snow(int $flakes = 50): void
+{
+    ?>
+<div class="snow" aria-hidden="true">
+    <?php for ($i = 0; $i < $flakes; $i++): ?>
+        <?php $seconds = random_int(9, 20) // A negative delay starts each flake part way down. ?>
+        <i style="left: <?= random_int(0, 100) ?>%; --size: <?= random_int(3, 8) ?>px; --drift: <?= random_int(-60, 60) ?>px; opacity: .<?= random_int(3, 8) ?>; animation-duration: <?= $seconds ?>s; animation-delay: -<?= random_int(0, $seconds) ?>s"></i>
+    <?php endfor ?>
+</div>
+    <?php
 }

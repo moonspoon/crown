@@ -451,3 +451,17 @@ button.link { background: none; border: 0; color: var(--muted); font: inherit; t
     border-radius: 8px;
     padding: 4px 8px;
 }
+
+/* December only: see snow() in lib.php. Behind the content, so it never covers text or blocks taps. */
+.snow { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.snow i {
+    position: absolute;
+    top: -10px;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: #fff;
+    animation: snowfall linear infinite;
+}
+@keyframes snowfall { to { transform: translate(var(--drift), calc(100vh + 20px)); } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } }
