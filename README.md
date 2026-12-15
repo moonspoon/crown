@@ -6,7 +6,7 @@ Shows which of six people currently holds the crown. An admin page lets you pass
 - `login.php`: everyone logs in here by picking their name. The superuser (`superuser` in `config.php`, using `admin_password` in `config.local.php`) goes to the admin page; everyone else goes to `account.php`.
 - `account.php`: a logged-in player sets their own avatar icon and colour, and changes their password.
 - `admin.php`: the superuser's page. Tap a person, then pick the game they won and who else played, to give them the crown. Also manages the games list, locations, player icons and history. Player details also sets each player's login password (stored hashed in `data/passwords.json`).
-- `history.php`: every change of crown holder, with the game and players.
+- `history.php`: every change of crown holder, with the game and players, plus matches the crown wasn't at stake in (learning games, King away, friendly or co-op). Those are stored apart in `data/other_matches.json` and never count in the stats.
 - `stats.php`: how long each person has held the crown, and how often each game has been played.
 - `api.php`: the current holder as JSON.
 - `config.php`: the six people (name and icon), and the starting list of games. Games are then managed from the admin page (stored in `data/games.json`).

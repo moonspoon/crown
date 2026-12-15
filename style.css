@@ -205,6 +205,9 @@ button.primary:disabled { opacity: .4; cursor: not-allowed; }
 }
 .history small { display: block; color: var(--muted); margin-top: 2px; }
 .history small.where { font-size: .75rem; }
+/* Matches the crown wasn't at stake in. */
+.other-type { color: var(--muted); font-weight: 600; }
+.history small.match-note { font-style: italic; }
 .history time { color: var(--muted); white-space: nowrap; }
 .history-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .entry-actions { display: flex; gap: 12px; font-size: .8rem; }
@@ -352,7 +355,7 @@ button.primary:disabled { opacity: .4; cursor: not-allowed; }
 }
 
 .add-entry-link { margin: 0 0 12px; }
-.add-entry input[type="datetime-local"] {
+.add-entry input[type="datetime-local"], .add-entry input[type="text"] {
     font: inherit;
     padding: 10px 12px;
     border-radius: 12px;

@@ -17,6 +17,9 @@ const PASSWORDS_FILE = __DIR__ . '/data/passwords.json';
 const MIN_PASSWORD_LENGTH = 6;
 // Matches arranged for a later date. Kept apart from the history, so they never touch the holder or the stats.
 const FUTURE_FILE = __DIR__ . '/data/future.json';
+// Matches the crown wasn't at stake in. Kept apart from the history log, so nothing that works out the
+// crown's holder, stats or badges ever counts them; only the history lists show them.
+const OTHER_MATCHES_FILE = __DIR__ . '/data/other_matches.json';
 
 function config(): array
 {
@@ -261,6 +264,16 @@ function rename_location(string $old, string $new): string
     }
     unset($match);
     save_future_matches($future);
+    $others = other_matches();
+    foreach ($others as &$other) {
+        if ($other['location'] === $old) {
+            $other['location'] = $new;
+        }
+    }
+    unset($other);
+    if ($others) {
+        save_other_matches($others);
+    }
     return $new;
 }
 
@@ -404,6 +417,16 @@ function rename_game(string $old, string $new): string
     }
     unset($match);
     save_future_matches($future);
+    $others = other_matches();
+    foreach ($others as &$other) {
+        if ($other['game'] === $old) {
+            $other['game'] = $new;
+        }
+    }
+    unset($other);
+    if ($others) {
+        save_other_matches($others);
+    }
     $icons = game_icons();
     if (isset($icons[$old]) && $new !== $old) {
         $icons[$new] = $icons[$old];
@@ -1158,6 +1181,127 @@ function forget_future_match_on(DateTimeInterface $day): void
     }
 }
 
+/** Why the crown wasn't at stake in a match, by the type stored with it. */
+const OTHER_MATCH_TYPES = [
+    'learning' => '🎓 Learning game',
+    'king_away' => '🪑 King away',
+    'friendly' => '🤝 Friendly or co-op',
+];
+
+/**
+ * Matches the crown wasn't at stake in, oldest first. "players" is everyone who played, winners included;
+ * "winners" can be empty (not recorded, or nobody won) or several people (a draw, or a team).
+ * @return list<array{id: string, at: string, type: string, game: ?string, players: string[], winners: string[], location: string, note?: string, expansions?: string[]}>
+ */
+function other_matches(): array
+{
+    return is_file(OTHER_MATCHES_FILE)
+        ? (json_decode((string) file_get_contents(OTHER_MATCHES_FILE), true) ?: [])
+        : [];
+}
+
+function save_other_matches(array $matches): void
+{
+    usort($matches, fn($a, $b) => strtotime($a['at']) <=> strtotime($b['at']));
+    if (!is_dir(dirname(OTHER_MATCHES_FILE))) {
+        mkdir(dirname(OTHER_MATCHES_FILE), 0775, true);
+    }
+    file_put_contents(OTHER_MATCHES_FILE, json_encode($matches, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+}
+
+function find_other_match(string $id): ?array
+{
+    foreach (other_matches() as $match) {
+        if ($match['id'] === $id) {
+            return $match;
+        }
+    }
+    return null;
+}
+
+/** @return bool false if there's no such match */
+function delete_other_match(string $id): bool
+{
+    $matches = other_matches();
+    $kept = array_values(array_filter($matches, fn($m) => $m['id'] !== $id));
+    if (count($kept) === count($matches)) {
+        return false;
+    }
+    save_other_matches($kept);
+    return true;
+}
+
+/**
+ * Adds a match the crown wasn't at stake in, or replaces the one with $id.
+ * @param string $game empty when it wasn't recorded; it needn't be in the games list
+ * @param string[] $players ids of everyone who played
+ * @param string[] $winners ids of whoever won, if anyone; they count as having played
+ * @param string[] $expansions the game's expansions played with, if any
+ */
+function save_other_match(?string $id, string $type, DateTimeInterface $at, string $game, array $players, array $winners, string $location, string $note = '', array $expansions = []): void
+{
+    $matches = other_matches();
+    $old = $id === null ? null : find_other_match($id);
+    if ($id !== null && !$old) {
+        throw new InvalidArgumentException('That match no longer exists.');
+    }
+    if (!isset(OTHER_MATCH_TYPES[$type])) {
+        throw new InvalidArgumentException('Pick what type of match it was.');
+    }
+    if ($at->getTimestamp() > time()) {
+        throw new InvalidArgumentException("The match can't be in the future.");
+    }
+    if (!in_array($location, locations(), true)) {
+        throw new InvalidArgumentException('Pick where the match was played.');
+    }
+    if ($game !== '') {
+        $game = clean_name($game, [], 'game');
+        // Typed the same as a listed game, give or take capitals: it's that game.
+        foreach (games() as $listed) {
+            if (strcasecmp($listed, $game) === 0) {
+                $game = $listed;
+            }
+        }
+    }
+    $players = array_values(array_intersect(array_keys(people()), $known = [...$players, ...$winners]));
+    if (array_diff($known, $players)) {
+        throw new InvalidArgumentException('Unknown person.');
+    }
+    if (!$players) {
+        throw new InvalidArgumentException('Pick who played.');
+    }
+    $note = trim(preg_replace('/\s+/', ' ', $note));
+    if (strlen($note) > 200) {
+        throw new InvalidArgumentException('Notes can be at most 200 characters.');
+    }
+    $expansions = clean_match_expansions($game, $expansions, ($old['game'] ?? null) === $game ? $old['expansions'] ?? [] : []);
+
+    $match = [
+        'id' => $id ?? bin2hex(random_bytes(8)),
+        'at' => $at->format(DATE_ATOM),
+        'type' => $type,
+        'game' => $game === '' ? null : $game,
+        'players' => $players,
+        'winners' => array_values(array_intersect($players, $winners)),
+        'location' => $location,
+    ] + ($note === '' ? [] : ['note' => $note]) + ($expansions ? ['expansions' => $expansions] : []);
+    if ($old) {
+        $matches = array_map(fn($m) => $m['id'] === $id ? $match : $m, $matches);
+    } else {
+        $matches[] = $match;
+    }
+    save_other_matches($matches);
+    forget_future_match_on($at);
+}
+
+/** Games played in non-crown matches that aren't in the games list, to suggest when adding another. */
+function unlisted_games(): array
+{
+    $names = array_values(array_unique(array_diff(array_filter(array_column(other_matches(), 'game')), games())));
+    natcasesort($names);
+    return array_values($names);
+}
+
 /** Every history entry, oldest first. */
 function log_entries(): array
 {
@@ -1204,7 +1348,35 @@ function history(?int $limit = 50): array
 }
 
 /**
- * Renders history() entries as a list, with times shown in the viewer's locale.
+ * The history for showing as a list: crown matches and all others together, most recent first.
+ * Don't use this for anything that's counted; history() has only the crown matches.
+ */
+function full_history(?int $limit = null): array
+{
+    $all = [...history(null), ...array_reverse(other_matches())];
+    usort($all, fn($a, $b) => strtotime($b['at']) <=> strtotime($a['at']));
+    return $limit === null ? $all : array_slice($all, 0, $limit);
+}
+
+/** A non-crown match's details in the history list. */
+function other_match_details(array $m): void
+{
+    $links = fn(array $ids) => implode(', ', array_map(fn($id) => player_link($id, false), $ids));
+    $rest = array_values(array_diff($m['players'], $m['winners']));
+    ?>
+    <span><span class="other-type"><?= e(OTHER_MATCH_TYPES[$m['type']] ?? 'Not for the crown') ?></span></span>
+    <small>
+        <?php // A game that isn't in the list has no page to link to. ?>
+        <?= empty($m['game']) ? 'Game not recorded' : (in_array($m['game'], games(), true) ? game_link($m['game']) : e(game_label($m['game']))) . expansions_html($m) ?><?php if ($m['winners']): ?>, won by <strong><?= $links($m['winners']) ?></strong><?= $rest ? ' against ' . $links($rest) : '' ?><?php else: ?>, played by <?= $links($rest) ?><?php endif ?>
+    </small>
+    <?php if (!empty($m['note'])): ?>
+        <small class="match-note"><?= e($m['note']) ?></small>
+    <?php endif ?>
+    <?php
+}
+
+/**
+ * Renders full_history() (or history()) entries as a list, with times shown in the viewer's locale.
  * Pass the admin's CSRF token to add a delete button to each entry.
  */
 function history_list(array $history, ?string $deleteToken = null): void
@@ -1216,8 +1388,12 @@ function history_list(array $history, ?string $deleteToken = null): void
     ?>
     <ol class="history">
         <?php foreach ($history as $h): ?>
-            <li>
+            <?php $other = isset($h['type']) ?>
+            <li<?= $other ? ' class="not-crown"' : '' ?>>
                 <div>
+                    <?php if ($other): ?>
+                        <?php other_match_details($h) ?>
+                    <?php else: ?>
                     <span><?= $h['from'] === null ? e(person_name(null)) : player_link($h['from'], false) ?> → <strong><?= player_link($h['to'], false) ?></strong></span>
                     <?php if (!empty($h['game']) || !empty($h['players'])): ?>
                         <small>
@@ -1227,14 +1403,25 @@ function history_list(array $history, ?string $deleteToken = null): void
                             <?php endif ?>
                         </small>
                     <?php endif ?>
+                    <?php endif ?>
                     <small class="where">📍 <?= e(entry_location($h)) ?></small>
                 </div>
                 <div class="history-meta">
                     <time datetime="<?= e($h['at']) ?>"><?= e($h['at']) ?></time>
-                    <?php if ($deleteToken !== null): ?>
+                    <?php if ($deleteToken !== null && $other): ?>
+                        <div class="entry-actions">
+                            <a class="link" href="admin.php?<?= e(http_build_query(['edit_other' => $h['id']])) ?>">Edit</a>
+                            <form method="post" class="delete-entry" data-at="<?= e($h['at']) ?>"
+                                  data-confirm="<?= e('the non-crown match' . (empty($h['game']) ? '' : ' of ' . $h['game'])) ?>">
+                                <input type="hidden" name="csrf" value="<?= e($deleteToken) ?>">
+                                <input type="hidden" name="delete_other" value="<?= e($h['id']) ?>">
+                                <button type="submit" class="link">Delete</button>
+                            </form>
+                        </div>
+                    <?php elseif ($deleteToken !== null): ?>
                         <div class="entry-actions">
                             <a class="link" href="admin.php?<?= e(http_build_query(['edit' => $h['at'], 'to' => $h['to']])) ?>">Edit</a>
-                            <form method="post" class="delete-entry"
+                            <form method="post" class="delete-entry" data-at="<?= e($h['at']) ?>"
                                   data-confirm="<?= e(person_name($h['to']) . (empty($h['game']) ? '' : ' winning ' . $h['game'] . (empty($h['expansions']) ? '' : ' + ' . implode(', ', $h['expansions'])))) ?>">
                                 <input type="hidden" name="csrf" value="<?= e($deleteToken) ?>">
                                 <input type="hidden" name="delete_at" value="<?= e($h['at']) ?>">
@@ -1253,7 +1440,7 @@ function history_list(array $history, ?string $deleteToken = null): void
         });
         document.querySelectorAll('.delete-entry').forEach(form => {
             form.addEventListener('submit', ev => {
-                const when = new Date(form.delete_at.value).toLocaleDateString();
+                const when = new Date(form.dataset.at).toLocaleDateString();
                 if (!confirm(`Are you sure you want to delete ${form.dataset.confirm} on ${when}?`)) {
                     ev.preventDefault();
                 }

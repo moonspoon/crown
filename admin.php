@@ -131,7 +131,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $players = array_map('strval', (array) ($_POST['players'] ?? []));
             $location = (string) ($_POST['location'] ?? '');
             $expansions = array_map('strval', (array) ($_POST['expansions'] ?? []));
-            if (isset($_POST['edit_at'], $_POST['edit_to'])) {
+            // A match the crown wasn't at stake in: kept in the history, but not part of the crown's story or stats.
+            $type = (string) ($_POST['type'] ?? 'crown');
+            if ($type !== 'crown') {
+                $typedGame = trim((string) ($_POST['other_game'] ?? ''));
+                $converting = isset($_POST['edit_at'], $_POST['edit_to']);
+                if ($converting && !find_history_entry((string) $_POST['edit_at'], (string) $_POST['edit_to'])) {
+                    throw new InvalidArgumentException('That history entry no longer exists.');
+                }
+                save_other_match(isset($_POST['edit_other']) ? (string) $_POST['edit_other'] : null, $type, $at, $typedGame !== '' ? $typedGame : $game,
+                    $players, array_map('strval', (array) ($_POST['winners'] ?? [])), $location, (string) ($_POST['note'] ?? ''), $typedGame !== '' ? [] : $expansions);
+                // Only once it's safely saved as a non-crown match does it stop being a crown one.
+                if ($converting) {
+                    delete_history_entry((string) $_POST['edit_at'], (string) $_POST['edit_to']);
+                }
+                header('Location: admin.php?' . ($converting || isset($_POST['edit_other']) ? 'edited' : 'added') . '=other');
+            } elseif (isset($_POST['edit_other'])) {
+                if (!find_other_match((string) $_POST['edit_other'])) {
+                    throw new InvalidArgumentException('That match no longer exists.');
+                }
+                add_history_entry($at, $winner, $game, $players, $location, $expansions);
+                delete_other_match((string) $_POST['edit_other']);
+                header('Location: admin.php?edited');
+            } elseif (isset($_POST['edit_at'], $_POST['edit_to'])) {
                 update_history_entry((string) $_POST['edit_at'], (string) $_POST['edit_to'], $at, $winner, $game, $players, $location, $expansions);
                 header('Location: admin.php?edited');
             } elseif (isset($_POST['edit_future'])) {
@@ -154,6 +176,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = 'History entry deleted.';
         } else {
             $error = 'That history entry no longer exists.';
+        }
+    } elseif (isset($_POST['delete_other'])) {
+        if (delete_other_match((string) $_POST['delete_other'])) {
+            $message = 'Non-crown match deleted.';
+        } else {
+            $error = 'That match no longer exists.';
         }
     } elseif (isset($_POST['delete_future'])) {
         if (delete_future_match((string) $_POST['delete_future'])) {
@@ -184,20 +212,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if (isset($_GET['added']) && !$error) {
-    $message = $_GET['added'] === 'future' ? 'Future match added.' : 'History entry added.';
+    $message = ['future' => 'Future match added.', 'other' => 'Non-crown match added.'][$_GET['added']] ?? 'History entry added.';
 }
 if (isset($_GET['edited']) && !$error) {
-    $message = $_GET['edited'] === 'future' ? 'Future match updated.' : 'History entry updated.';
+    $message = ['future' => 'Future match updated.', 'other' => 'Non-crown match updated.'][$_GET['edited']] ?? 'History entry updated.';
 }
 
 // The history entry or future match being edited with the add form, if any.
 $editing = null;
 if (isset($_GET['edit'], $_GET['to'])) {
     $editing = find_history_entry((string) $_GET['edit'], (string) $_GET['to']);
+} elseif (isset($_GET['edit_other'])) {
+    $editing = find_other_match((string) $_GET['edit_other']);
 } elseif (isset($_GET['edit_future'])) {
     $editing = find_future_match((string) $_GET['edit_future']);
 }
-if ((isset($_GET['edit']) || isset($_GET['edit_future'])) && !$editing && !$error) {
+if ((isset($_GET['edit']) || isset($_GET['edit_other']) || isset($_GET['edit_future'])) && !$editing && !$error) {
     $error = 'That entry no longer exists.';
 }
 
@@ -405,21 +435,31 @@ page_head('Crown Admin');
             // Keep the admin's choices after a validation error; otherwise start from the entry being
             // edited, or with everyone playing for a new match.
             $isFuture = isset($_GET['edit_future']);
+            $isOther = $editing && isset($editing['type']);
+            $chosenType = $_POST['type'] ?? ($editing['type'] ?? 'crown');
+            $chosenWinners = isset($_POST['add_entry']) ? (array) ($_POST['winners'] ?? []) : ($editing['winners'] ?? []);
             // From the Future matches list, start a week ahead at the usual 7:45pm so the form opens for a future match.
             $chosenAt = $_POST['at'] ?? ($editing
                 ? date('Y-m-d\TH:i', strtotime($editing['at']))
                 : date('Y-m-d\TH:i', isset($_GET['future']) ? strtotime('+1 week 19:45') : time()));
-            $chosenWinner = $_POST['winner'] ?? ($editing['to'] ?? null);
+            $chosenWinner = $_POST['winner'] ?? ($editing['to'] ?? ($editing['winners'][0] ?? null));
             $chosenGame = $_POST['game'] ?? ($editing['game'] ?? null);
+            // A non-crown match's game might not be in the list, in which case it goes in the box to type it.
+            $typedGame = $_POST['other_game'] ?? ($isOther && !in_array($chosenGame, [null, ...games()], true) ? $chosenGame : '');
+            if ($typedGame !== '') {
+                $chosenGame = null;
+            }
             $chosenExpansions = isset($_POST['add_entry']) ? (array) ($_POST['expansions'] ?? []) : ($editing['expansions'] ?? []);
             $chosenPlayers = isset($_POST['add_entry'])
                 ? (array) ($_POST['players'] ?? [])
-                : ($editing ? array_merge($isFuture ? [] : [$editing['to']], $editing['players'] ?? []) : array_keys(people()));
+                : ($editing ? array_merge($isFuture || $isOther ? [] : [$editing['to']], $editing['players'] ?? []) : array_keys(people()));
             ?>
             <form method="post" class="confirm add-entry">
                 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
                 <?php if ($editing && $isFuture): ?>
                     <input type="hidden" name="edit_future" value="<?= e($editing['at']) ?>">
+                <?php elseif ($isOther): ?>
+                    <input type="hidden" name="edit_other" value="<?= e($editing['id']) ?>">
                 <?php elseif ($editing): ?>
                     <input type="hidden" name="edit_at" value="<?= e($editing['at']) ?>">
                     <input type="hidden" name="edit_to" value="<?= e($editing['to']) ?>">
@@ -431,6 +471,21 @@ page_head('Crown Admin');
                     <input type="datetime-local" name="at" value="<?= e($chosenAt) ?>" required>
                     <p class="since future-note" hidden>A future date arranges the match: it shows as the next match, not in the history or stats.</p>
                 </fieldset>
+
+                <?php if (!$isFuture): ?>
+                    <fieldset class="type-field">
+                        <legend class="label">Type of match</legend>
+                        <div class="chips">
+                            <?php foreach (['crown' => '👑 Crown match'] + OTHER_MATCH_TYPES as $type => $label): ?>
+                                <label>
+                                    <input type="radio" name="type" value="<?= e($type) ?>" <?= $type === $chosenType ? 'checked' : '' ?>>
+                                    <span><?= e($label) ?></span>
+                                </label>
+                            <?php endforeach ?>
+                        </div>
+                        <p class="since other-note" hidden>The crown isn't at stake: it shows in the history, but doesn't count in any stats.</p>
+                    </fieldset>
+                <?php endif ?>
 
                 <?php location_picker($_POST['location'] ?? ($editing ? entry_location($editing) : null)) ?>
 
@@ -447,8 +502,21 @@ page_head('Crown Admin');
                     </div>
                 </fieldset>
 
+                <fieldset class="winners-field" hidden disabled>
+                    <legend class="label">Who won <span class="optional">(optional, more than one for a draw or a team)</span></legend>
+                    <div class="chips">
+                        <?php foreach (people() as $id => $p): ?>
+                            <label>
+                                <input type="checkbox" name="winners[]" value="<?= e($id) ?>"
+                                    <?= in_array($id, $chosenWinners, true) ? 'checked' : '' ?>>
+                                <span><?= e($p['icon']) ?> <?= e($p['name']) ?></span>
+                            </label>
+                        <?php endforeach ?>
+                    </div>
+                </fieldset>
+
                 <fieldset>
-                    <legend class="label" data-past="Game won" data-future="Game">Game won</legend>
+                    <legend class="label" data-other="Game" data-past="Game won" data-future="Game">Game won</legend>
                     <div class="chips">
                         <label>
                             <input type="radio" name="game" value="" <?= in_array($chosenGame, [null, ''], true) ? 'checked' : '' ?>>
@@ -462,6 +530,14 @@ page_head('Crown Admin');
                             </label>
                         <?php endforeach ?>
                     </div>
+                </fieldset>
+
+                <fieldset class="other-game-field" hidden disabled>
+                    <legend class="label">Or a game not in the list</legend>
+                    <input type="text" name="other_game" value="<?= e($typedGame) ?>" maxlength="60" list="unlisted-games" placeholder="Game name" aria-label="Game not in the list">
+                    <datalist id="unlisted-games">
+                        <?php foreach (unlisted_games() as $game): ?><option value="<?= e($game) ?>"></option><?php endforeach ?>
+                    </datalist>
                 </fieldset>
 
                 <?php
@@ -482,6 +558,11 @@ page_head('Crown Admin');
                     </div>
                 </fieldset>
 
+                <fieldset class="note-field" hidden disabled>
+                    <legend class="label">Note <span class="optional">(optional)</span></legend>
+                    <input type="text" name="note" value="<?= e($_POST['note'] ?? ($editing['note'] ?? '')) ?>" maxlength="200" aria-label="Note">
+                </fieldset>
+
                 <?php if ($editing): ?>
                     <button type="submit" name="add_entry" value="1" class="primary">Save changes</button>
                 <?php else: ?>
@@ -492,16 +573,43 @@ page_head('Crown Admin');
             <script>
                 // A future date has no winner yet, so hide that question and reword the rest.
                 const addForm = document.querySelector('.add-entry');
+                // Nor does a match that isn't for the crown need one, but it can have several.
+                const show = (selector, shown) => {
+                    const field = addForm.querySelector(selector);
+                    field.hidden = !shown;
+                    field.disabled = !shown; // so it isn't sent
+                };
                 const updateForFuture = () => {
                     const future = new Date(addForm.at.value) > new Date();
-                    addForm.querySelector('.winner-field').hidden = future;
-                    addForm.querySelectorAll('input[name="winner"]').forEach(r => { r.required = !future; });
+                    const typeField = addForm.querySelector('.type-field');
+                    const other = !future && !!typeField && typeField.querySelector(':checked').value !== 'crown';
+                    if (typeField) {
+                        show('.type-field', !future);
+                        addForm.querySelector('.other-note').hidden = !other;
+                    }
+                    show('.winners-field', other);
+                    show('.other-game-field', other);
+                    show('.note-field', other);
+                    addForm.querySelector('.winner-field').hidden = future || other;
+                    addForm.querySelectorAll('input[name="winner"]').forEach(r => { r.required = !future && !other; });
                     addForm.querySelector('.future-note').hidden = !future;
                     addForm.querySelectorAll('[data-future]').forEach(el => {
-                        el.textContent = future ? el.dataset.future : el.dataset.past;
+                        el.textContent = future ? el.dataset.future : (other && el.dataset.other) || el.dataset.past;
                     });
                 };
                 addForm.at.addEventListener('input', updateForFuture);
+                addForm.querySelectorAll('input[name="type"]').forEach(r => r.addEventListener('change', updateForFuture));
+                // Picking a listed game clears a typed one, and typing one unpicks the listed one.
+                const typedGame = addForm.elements.other_game;
+                addForm.querySelectorAll('input[name="game"]').forEach(r => r.addEventListener('change', () => { typedGame.value = ''; }));
+                typedGame.addEventListener('input', () => {
+                    const none = addForm.querySelector('input[name="game"][value=""]');
+                    if (typedGame.value && !none.checked) {
+                        const typed = typedGame.value;
+                        none.click();
+                        typedGame.value = typed;
+                    }
+                });
                 updateForFuture();
             </script>
         <?php elseif ($pending): ?>
@@ -594,7 +702,7 @@ page_head('Crown Admin');
         // Show the latest changes unless ?all is set; fetch one extra to know if there are more.
         $historyLimit = 50;
         $showAll = isset($_GET['all']);
-        $history = history($showAll ? null : $historyLimit + 1);
+        $history = full_history($showAll ? null : $historyLimit + 1);
         $hasMore = !$showAll && count($history) > $historyLimit;
         $history = $hasMore ? array_slice($history, 0, $historyLimit) : $history;
         ?>
